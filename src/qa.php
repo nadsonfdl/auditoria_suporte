@@ -25,6 +25,22 @@ $GLOBALS['MOTIVOS_CONTATO'] = array(
     'outro'             => 'Outro',
 );
 
+// O que aconteceu de fato na conversa (mais detalhado que o veredito sim/parcial/nao/incerto).
+// Os três últimos não são atendimento a resolver: ficam fora da conta da resolução real.
+$GLOBALS['DESFECHOS'] = array(
+    'resolvido_confirmado'  => array('Resolvido e o cliente confirmou', 'O cliente disse que deu certo ou agradeceu confirmando a solução.'),
+    'resolvido_sem_retorno' => array('Respondido com solução, cliente não voltou', 'O suporte deu uma resposta que resolve o pedido, mas o cliente não confirmou.'),
+    'aguardando_cliente'    => array('Suporte pediu informação e o cliente sumiu', 'Ficou faltando um dado, print ou teste do cliente, que não respondeu mais.'),
+    'encaminhado'           => array('Encaminhado para outra área', 'Virou chamado, foi para o desenvolvimento ou outro setor; não terminou resolvido na conversa.'),
+    'nao_resolvido'         => array('Atendido, mas ficou sem solução', 'O suporte respondeu, mas não resolveu, resolveu errado ou o cliente continuou com o problema.'),
+    'sem_resposta'          => array('Cliente ficou sem resposta', 'O cliente fez um pedido real e ninguém respondeu, ou a última mensagem dele ficou sem retorno.'),
+    'so_cumprimento'        => array('Cliente só cumprimentou e sumiu', 'Mandou "bom dia", "olá" ou algo sem pedido e não voltou depois de ser atendido.'),
+    'nao_e_atendimento'     => array('Não é atendimento', 'Notificação automática (GitHub, Google, sistemas), propaganda, newsletter ou mensagem enviada por engano.'),
+    'sem_mensagem_cliente'  => array('Sem mensagem do cliente', 'A conversa não tem nenhuma mensagem do cliente (contato iniciado pela empresa ou só eventos do sistema).'),
+    'indefinido'            => array('Sem classificação', 'A IA não informou o desfecho.'),
+);
+$GLOBALS['DESFECHOS_FORA'] = array('so_cumprimento', 'nao_e_atendimento', 'sem_mensagem_cliente');
+
 /** Métricas objetivas tiradas das mensagens (sem IA) */
 function metricasConversa($msgs)
 {
@@ -94,6 +110,7 @@ A maioria dos clientes NÃO responde a pesquisa de satisfação: seu papel é id
 
 Responda SOMENTE com JSON válido (sem comentários), neste formato:
 {
+  "desfecho": "resolvido_sem_retorno",
   "resolvido": "sim",
   "nota_qa": 0,
   "criterios": {
@@ -110,6 +127,15 @@ $crit  },
 }
 
 Valores permitidos:
+- desfecho (o que aconteceu de fato, escolha UM): resolvido_confirmado | resolvido_sem_retorno | aguardando_cliente | encaminhado | nao_resolvido | sem_resposta | so_cumprimento | nao_e_atendimento
+    resolvido_confirmado: o cliente confirmou que deu certo.
+    resolvido_sem_retorno: a resposta resolve o pedido, mas o cliente não confirmou.
+    aguardando_cliente: o suporte pediu dado, print ou teste e o cliente não respondeu mais.
+    encaminhado: virou chamado, foi para desenvolvimento ou outro setor, sem solução na conversa.
+    nao_resolvido: houve atendimento, mas o problema continuou ou a resposta não resolvia.
+    sem_resposta: o cliente fez um pedido real e ficou sem resposta (ninguém respondeu, ou a última mensagem dele ficou sem retorno).
+    so_cumprimento: o cliente só cumprimentou ("bom dia", "olá") ou não disse o que queria, e não voltou.
+    nao_e_atendimento: notificação automática (GitHub, Google, outros sistemas), propaganda, newsletter, mensagem por engano ou destinada a outra pessoa; não é pedido de suporte ao sistema iGUT.
 - resolvido: sim | parcial | nao | incerto. O problema do cliente foi resolvido DE FATO na conversa?
 - nota_qa: 0 a 100, qualidade geral do atendimento.
 - criterios: nota de 0 a 10 para cada um: $listaCrit.
@@ -121,6 +147,8 @@ Valores permitidos:
 - responsavel pela falha: atendente | ia_guta | produto_sistema | processo_regra | cliente | indefinido
 
 Regras:
+- Se o desfecho for so_cumprimento ou nao_e_atendimento: "resolvido" = "incerto", "risco" = "baixo" e "falhas" vazio (não há pedido a resolver).
+- Se o desfecho for sem_resposta: "resolvido" = "nao".
 - "resolvido": "sim" só se houver evidência de solução (cliente confirma, ou a resposta resolve claramente o pedido). Encerrar sem confirmar NÃO é resolver.
 - Se a última mensagem foi do cliente e ficou sem resposta, isso é uma falha grave de "confirmacao" ou "agilidade".
 - Em conversa só com a Guta, avalie os critérios sobre a Guta.
@@ -128,7 +156,11 @@ Regras:
 TXT;
 }
 
-/** Audita um lote de conversas encerradas ainda não analisadas. Retorna quantas foram auditadas com sucesso. */
+/**
+ * Audita um lote: primeiro as conversas encerradas ainda não analisadas; se sobrar espaço no lote e
+ * "qa_reclassificar" estiver ligado, relê as já auditadas que ainda não têm o desfecho detalhado
+ * (incertas primeiro). Retorna quantas foram auditadas com sucesso.
+ */
 function processarQualidade($limite = null)
 {
     if (!confLigado('qa_ativo') || !cfg('ia_api_key') || !cfg('ia_model')) {
@@ -144,33 +176,53 @@ function processarQualidade($limite = null)
                ORDER BY c.last_activity_at DESC LIMIT $lote", array($dias, $pct));
     $ok = 0;
     foreach ($conv as $c) {
-        $id = (int)$c['id'];
-        try {
-            $msgs = buscarMensagens($id);
-            $met  = metricasConversa($msgs);
-            if ($met['msgs_cliente'] === 0) {         // conversa sem mensagem do cliente: nada a auditar
-                gravarQa($id, $met, array('resolvido' => 'incerto', 'resumo' => 'Conversa sem mensagens do cliente.', 'risco' => 'baixo'), null);
-                continue;
-            }
-            $usuario = "MÉTRICAS: mensagens do cliente {$met['msgs_cliente']}, do atendente {$met['msgs_atendente']}, da IA/bot {$met['msgs_bot']}; "
-                     . "maior espera do cliente " . duracaoTexto($met['maior_espera_min']) . "; "
-                     . ($met['cliente_sem_resposta'] ? 'a ÚLTIMA mensagem foi do cliente e ficou SEM RESPOSTA; ' : '')
-                     . "duração " . duracaoTexto($met['duracao_min']) . ".\n\nTRANSCRIÇÃO:\n" . transcricao($msgs);
-            $d = jsonIA(chamarIA(promptQualidade(), $usuario));
-            if (!is_array($d) || !g($d, 'resolvido')) {
-                throw new RuntimeException('IA não devolveu JSON válido');
-            }
-            gravarQa($id, $met, $d, null);
-            $ok++;
-        } catch (Exception $e) {
-            gravarQa($id, isset($met) ? $met : array(), array(), $e->getMessage());
+        $ok += auditarConversa((int)$c['id'], false) ? 1 : 0;
+    }
+    $resta = $lote - count($conv);
+    if ($resta > 0 && confLigado('qa_reclassificar')) {
+        $velhas = q("SELECT conversation_id AS id FROM auditoria.qa_conversas
+                     WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas < 3
+                     ORDER BY (resolvido = 'incerto') DESC, (resolvido = 'nao') DESC, analisado_em DESC LIMIT " . (int)$resta);
+        foreach ($velhas as $c) {
+            $ok += auditarConversa((int)$c['id'], true) ? 1 : 0;
         }
-        usleep(300000);
     }
     if ($ok && confLigado('qa_para_fila')) {
         enviarRiscosParaFila();
     }
     return $ok;
+}
+
+/** Lê e audita uma conversa. Na releitura ($releitura), uma falha não apaga a análise anterior. */
+function auditarConversa($id, $releitura)
+{
+    $met = array();
+    try {
+        $msgs = buscarMensagens($id);
+        $met  = metricasConversa($msgs);
+        if ($met['msgs_cliente'] === 0) {         // conversa sem mensagem do cliente: nada a auditar
+            gravarQa($id, $met, array('resolvido' => 'incerto', 'desfecho' => 'sem_mensagem_cliente', 'resumo' => 'Conversa sem mensagens do cliente.', 'risco' => 'baixo'), null);
+            return false;
+        }
+        $usuario = "MÉTRICAS: mensagens do cliente {$met['msgs_cliente']}, do atendente {$met['msgs_atendente']}, da IA/bot {$met['msgs_bot']}; "
+                 . "maior espera do cliente " . duracaoTexto($met['maior_espera_min']) . "; "
+                 . ($met['cliente_sem_resposta'] ? 'a ÚLTIMA mensagem foi do cliente e ficou SEM RESPOSTA; ' : '')
+                 . "duração " . duracaoTexto($met['duracao_min']) . ".\n\nTRANSCRIÇÃO:\n" . transcricao($msgs);
+        $d = jsonIA(chamarIA(promptQualidade(), $usuario));
+        if (!is_array($d) || !g($d, 'resolvido')) {
+            throw new RuntimeException('IA não devolveu JSON válido');
+        }
+        gravarQa($id, $met, $d, null);
+        usleep(300000);
+        return true;
+    } catch (Exception $e) {
+        if ($releitura) {
+            db()->prepare("UPDATE auditoria.qa_conversas SET tentativas = tentativas + 1 WHERE conversation_id = ?")->execute(array($id));
+        } else {
+            gravarQa($id, $met, array(), $e->getMessage());
+        }
+        return false;
+    }
 }
 
 function duracaoTexto($min)
@@ -201,6 +253,17 @@ function gravarQa($id, $met, $d, $erro)
     }
     $nota = g($d, 'nota_qa');
     $s = array('positivo', 'neutro', 'negativo');
+    // desfecho e veredito precisam contar a mesma história
+    $desfecho  = $erro ? null : normEnum(g($d, 'desfecho'), array_keys($GLOBALS['DESFECHOS']), 'indefinido');
+    $resolvido = $erro ? null : normEnum(g($d, 'resolvido'), array('sim', 'parcial', 'nao', 'incerto'), 'incerto');
+    $risco     = $erro ? null : normEnum(g($d, 'risco'), array('baixo', 'medio', 'alto'), 'baixo');
+    if (in_array($desfecho, $GLOBALS['DESFECHOS_FORA'], true)) {
+        $resolvido = 'incerto';
+        $risco = 'baixo';
+        $falhas = array();
+    } elseif ($desfecho === 'sem_resposta' && $resolvido === 'incerto') {
+        $resolvido = 'nao';
+    }
     upsert('auditoria.qa_conversas', array(
         'conversation_id'      => $id,
         'analisado_em'         => gmdate('c'),
@@ -212,13 +275,14 @@ function gravarQa($id, $met, $d, $erro)
         'maior_espera_min'     => g($met, 'maior_espera_min'),
         'cliente_sem_resposta' => isset($met['cliente_sem_resposta']) ? ($met['cliente_sem_resposta'] ? 'true' : 'false') : null,
         'duracao_min'          => g($met, 'duracao_min'),
-        'resolvido'            => $erro ? null : normEnum(g($d, 'resolvido'), array('sim', 'parcial', 'nao', 'incerto'), 'incerto'),
+        'resolvido'            => $resolvido,
+        'desfecho'             => $desfecho,
         'nota_qa'              => $erro || $nota === null || !is_numeric($nota) ? null : max(0, min(100, (int)round($nota))),
         'criterios'            => $erro ? null : j((object)$crit), // sempre objeto JSON ({} se vazio, nunca [])
         'falhas'               => $erro ? null : j($falhas),
         'sentimento_inicio'    => $erro ? null : normEnum(g($d, 'sentimento_inicio'), $s, 'neutro'),
         'sentimento_fim'       => $erro ? null : normEnum(g($d, 'sentimento_fim'), $s, 'neutro'),
-        'risco'                => $erro ? null : normEnum(g($d, 'risco'), array('baixo', 'medio', 'alto'), 'baixo'),
+        'risco'                => $risco,
         'motivo_contato'       => $erro ? null : normEnum(g($d, 'motivo_contato'), array_keys($GLOBALS['MOTIVOS_CONTATO']), 'outro'),
         'assunto'              => $erro ? null : mb_cortar(g($d, 'assunto', ''), 120),
         'resumo'               => $erro ? null : mb_cortar(g($d, 'resumo', ''), 600),

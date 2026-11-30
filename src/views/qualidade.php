@@ -103,7 +103,10 @@ $realHum  = $kq['com_humano_conclusivas'] ? taxa($kq['com_humano_resolvidas'], $
   </div>
 </section>
 
-<a class="btn" href="<?= h(url(array('p' => 'conversas'))) ?>" style="margin:-4px 0 16px">Entender a resolução real e validar conversas</a>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 16px">
+  <a class="btn" href="<?= h(url(array('p' => 'conversas'))) ?>">Entender a resolução real e validar conversas</a>
+  <a class="btn" href="<?= h(url(array('p' => 'conversas'))) ?>#desfechos">O que aconteceu nas conversas</a>
+</div>
 <div class="grade">
   <div class="painel c8">
     <h3 class="cab-painel">Resolução real ao longo do tempo <?= explica('resolucao_real') ?></h3><p class="leg">% das conversas que a IA confirmou como resolvidas, por <?= $F['grao'] === 'dia' ? 'dia' : 'semana' ?></p>
@@ -115,6 +118,7 @@ $realHum  = $kq['com_humano_conclusivas'] ? taxa($kq['com_humano_resolvidas'], $
       <div><span>Resolvidas</span><b><?= num($kq['resolvidas']) ?></b></div>
       <div><span>Resolvidas em parte</span><b><?= num($kq['parciais']) ?></b></div>
       <div><span>Não resolvidas</span><b style="color:var(--vermelho-2)"><?= num($kq['nao_resolvidas']) ?></b></div>
+      <div><span><a href="<?= h(url(array('p' => 'conversas'))) ?>#fora" style="color:inherit">Fora da conta (sem pedido para avaliar)</a></span><b style="color:var(--tinta-3)"><?= num($kq['incertas']) ?></b></div>
       <div><span>Cliente terminou insatisfeito</span><b><?= num($kq['termina_negativo']) ?></b></div>
       <div><span>Começou irritado e foi recuperado</span><b style="color:#0a6b3c"><?= num($kq['recuperados']) ?></b></div>
     </div>

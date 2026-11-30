@@ -177,7 +177,7 @@ $CHAVES_CONFIG = array(
     'resumo_ativo' => 'b', 'resumo_dia' => 'n', 'resumo_hora' => 'n', 'resumo_emails' => 't', 'resumo_whatsapp' => 'b', 'resumo_whatsapps' => 't',
     'posvendas_emails' => 't', 'posvendas_whatsapp' => 'b', 'posvendas_whatsapps' => 't',
     'temas_ativo' => 'b', 'temas_janela_dias' => 'n', 'github_repo' => 't', 'github_token' => 's',
-    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b',
+    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b', 'qa_reclassificar' => 'b',
     'smtp_host' => 't', 'smtp_porta' => 'n', 'smtp_seguranca' => 't', 'smtp_usuario' => 't', 'smtp_senha' => 's', 'smtp_de_email' => 't', 'smtp_de_nome' => 't',
     'wa_provedor' => 't', 'wa_italk_inbox_id' => 't', 'wa_evolution_url' => 't', 'wa_evolution_instancia' => 't', 'wa_evolution_apikey' => 's',
     'wa_zapi_instancia' => 't', 'wa_zapi_token' => 's', 'wa_zapi_client_token' => 's', 'wa_webhook_url' => 't',
@@ -465,6 +465,7 @@ if ($pagina === 'conversas') {
     $PG  = isset($_GET['pg']) && ctype_digit((string)$_GET['pg']) ? max(1, (int)$_GET['pg']) : 1;
     list($TOTAL_CONV, $CONVS) = listaConversas($F, $X, $PG, 30);
     $DEC = decomposicaoQa($F, $X);
+    $RELE = releituraQa();
     $PREC = precisaoIa();
     $kq = kpisQa($F, $F['ini'], $F['fim']);
 }

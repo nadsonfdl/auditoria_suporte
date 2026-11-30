@@ -1,5 +1,23 @@
 <?php
-$ROT_RES = array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida', 'incerto' => 'Incerta');
+$ROT_RES = array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida', 'incerto' => 'Fora da conta');
+$CHAVES_X = array('res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'desfecho', 'msgs', 'resp', 'pg');
+// grupos do "o que aconteceu", na ordem em que aparecem
+$GRUPOS_DESF = array(
+    'Resolvidas'                    => array('resolvido_confirmado', 'resolvido_sem_retorno'),
+    'Ficaram pendentes'             => array('aguardando_cliente', 'encaminhado'),
+    'Falharam'                      => array('nao_resolvido', 'sem_resposta'),
+    'Fora da conta (sem pedido para avaliar)' => array('so_cumprimento', 'nao_e_atendimento', 'sem_mensagem_cliente'),
+    'Ainda sem detalhe'             => array('indefinido', 'pendente'),
+);
+$COR_GRUPO = array('Resolvidas' => 'var(--pri)', 'Ficaram pendentes' => '#d99a2b', 'Falharam' => 'var(--vermelho)',
+                   'Fora da conta (sem pedido para avaliar)' => '#9aa5b6', 'Ainda sem detalhe' => '#d3dae5');
+function rotDesfecho($k)
+{
+    if ($k === 'pendente') {
+        return array('Ainda não relidas pela IA', 'Auditadas antes do detalhamento. A IA está relendo aos poucos; aqui aparecem os fatos que já temos.');
+    }
+    return isset($GLOBALS['DESFECHOS'][$k]) ? $GLOBALS['DESFECHOS'][$k] : array(ucfirst((string)$k), '');
+}
 $COR_RES = array('sim' => 'var(--pri)', 'parcial' => '#d99a2b', 'nao' => 'var(--vermelho)', 'incerto' => '#b4bdcb');
 $T = $DEC['total'];
 $conclusivas = $T['sim'] + $T['parcial'] + $T['nao'];
@@ -77,6 +95,32 @@ function taxaRes($d)
 .validado{font-size:12.5px;color:#0a6b3c}
 .paginas{display:flex;gap:8px;align-items:center;justify-content:center;margin:18px 0}
 .paginas span{color:var(--tinta-3);font-size:13px}
+.nota-conta.link{display:block;text-decoration:none;background:var(--linha-2);color:var(--tinta-2)}
+.nota-conta.link:hover{color:var(--tinta)}
+.aviso-rele{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#f3f6f9;color:var(--tinta-2);font-size:13px;line-height:1.5}
+.desf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+.desf-g{min-width:0}
+.desf-gt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;margin-bottom:6px}
+.desf-gt i{width:10px;height:10px;border-radius:3px;flex:none}
+.desf-gt span{margin-left:auto;color:var(--tinta-3);font-weight:500;font-variant-numeric:tabular-nums}
+.desf-l{display:grid;grid-template-columns:minmax(0,1fr) 90px 64px;gap:12px;align-items:center;padding:8px 8px;margin:0 -8px;border-radius:8px;text-decoration:none;color:inherit}
+.desf-l:hover{background:#f6f8fb}
+.desf-l.on{background:var(--pri-claro)}
+.desf-t b{display:block;font-weight:500;font-size:13.5px}
+.desf-t small{display:block;color:var(--tinta-3);font-size:12px;line-height:1.4;margin-top:1px}
+.desf-b{height:8px;border-radius:4px;background:var(--linha-2);overflow:hidden}
+.desf-b i{display:block;height:100%;border-radius:4px}
+.desf-n{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.desf-n small{display:block;font-weight:500;font-size:11.5px;color:var(--tinta-3)}
+.fo-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px}
+.fo-l{display:grid;grid-template-columns:minmax(0,1fr) 70px 44px 34px;gap:10px;align-items:center;padding:6px 8px;margin:0 -8px;border-radius:8px;text-decoration:none;color:inherit;font-size:13px}
+.fo-l:hover{background:#f6f8fb}
+.fo-l b{text-align:right;font-variant-numeric:tabular-nums}
+.fo-l small{color:var(--tinta-3);font-size:11.5px;text-align:right}
+.fo-b{height:7px;border-radius:4px;background:var(--linha-2);overflow:hidden}
+.fo-b i{display:block;height:100%;background:#9aa5b6;border-radius:4px}
+.desfecho-tag{color:var(--tinta-2)}
+@media (max-width:900px){.desf,.fo-grade{grid-template-columns:minmax(0,1fr)}.desf-l{grid-template-columns:minmax(0,1fr) 60px 52px}}
 @media (max-width:900px){.leg-res{grid-template-columns:repeat(2,minmax(0,1fr))}.conv-pe{flex-direction:column;align-items:flex-start}}
 </style>
 
@@ -104,7 +148,7 @@ function taxaRes($d)
         'sim'     => 'Há evidência de solução: o cliente confirmou ou a resposta resolve claramente o pedido.',
         'parcial' => 'O suporte respondeu, mas o cliente não confirmou ou ficou faltando parte do pedido. Conta como não resolvida.',
         'nao'     => 'O problema ficou sem solução: encerrada sem retorno, cliente sem resposta ou pedido não atendido.',
-        'incerto' => 'Não dá para concluir pela conversa (muito curta, sem pedido claro). Fica fora da conta.',
+        'incerto' => 'Não havia pedido de suporte para avaliar: só cumprimento, sem mensagem do cliente, notificação ou propaganda. Não entra na conta.',
       );
       foreach (array('sim', 'parcial', 'nao', 'incerto') as $k): $pc = $T['total'] ? 100.0 * $T[$k] / $T['total'] : 0; ?>
         <a href="<?= h(url(array('res' => $X['res'] === $k ? null : $k, 'pg' => null))) ?>#lista" class="<?= $X['res'] === $k ? 'on' : '' ?>">
@@ -117,9 +161,87 @@ function taxaRes($d)
     <?php if ($T['parcial'] && $taxaComParcial !== null): ?>
       <div class="nota-conta">Se as conversas respondidas sem confirmação ("em parte") contassem como resolvidas, a taxa seria <b><?= pct($taxaComParcial) ?></b>. A diferença mostra quanto do número depende de o cliente confirmar a solução.</div>
     <?php endif; ?>
+    <?php if ($T['incerto']): ?>
+      <a class="nota-conta link" href="#fora"><?= num($T['incerto']) ?> conversas ficaram fora da conta. Veja abaixo o que são.</a>
+    <?php endif; ?>
   </div>
 
-  <div class="painel c6" data-tour="2" data-tour-titulo="Cliente x IA" data-tour-texto="Compara a nota que o cliente deu com o veredito da IA. Se muitas conversas com nota 4 ou 5 aparecem como não resolvidas, a régua da IA está rígida demais e vale validar algumas.">
+  <?php
+  // ---------------- o que aconteceu de fato
+  $DS = $DEC['desfechos']; $totD = 0; $maxD = 1;
+  foreach ($DS as $d) { $totD += $d['total']; $maxD = max($maxD, $d['total']); }
+  $pend = isset($DS['pendente']) ? $DS['pendente']['total'] : 0;
+  ?>
+  <div class="painel c12" id="desfechos" data-tour="2" data-tour-titulo="O que aconteceu" data-tour-texto="Em vez de só resolvida ou não, a IA diz o que aconteceu: se o cliente confirmou, se sumiu depois de pedirmos uma informação, se ficou sem resposta, se nem era um pedido de suporte. Clique numa linha para ver as conversas.">
+    <h3 class="cab-painel">O que aconteceu nas conversas <?= explica('desfecho') ?></h3>
+    <p class="leg">O desfecho de cada conversa, lido pela IA. Clique numa linha para ver as conversas.</p>
+    <?php if ($pend): ?>
+      <div class="aviso-rele"><?= num($pend) ?> de <?= num($totD) ?> conversas foram auditadas antes deste detalhamento e estão sendo relidas pela IA<?= (int)$RELE['pendentes'] ? ', cerca de ' . num(max(1, (int)conf('qa_lote', '15')) * 12) . ' por hora' : '' ?>. Enquanto isso, os fatos objetivos delas aparecem no quadro de baixo.
+        <?php if (!confLigado('qa_reclassificar')): ?> <b>A releitura está desligada em Configurações.</b><?php endif; ?></div>
+    <?php endif; ?>
+    <div class="desf">
+      <?php foreach ($GRUPOS_DESF as $grupo => $chaves):
+        $linhas = array(); $somaG = 0;
+        foreach ($chaves as $k) { if (!empty($DS[$k]['total'])) { $linhas[$k] = $DS[$k]; $somaG += $DS[$k]['total']; } }
+        if (!$linhas) continue; ?>
+        <div class="desf-g">
+          <div class="desf-gt"><i style="background:<?= $COR_GRUPO[$grupo] ?>"></i><?= h($grupo) ?><span><?= num($somaG) ?> · <?= pct($totD ? 100.0 * $somaG / $totD : 0, 0) ?></span></div>
+          <?php foreach ($linhas as $k => $d): list($rot, $txt) = rotDesfecho($k); $on = $X['desfecho'] === $k; ?>
+            <a class="desf-l <?= $on ? 'on' : '' ?>" href="<?= h(url(array('desfecho' => $on ? null : $k, 'pg' => null))) ?>#lista">
+              <div class="desf-t"><b><?= h($rot) ?></b><small><?= h($txt) ?></small></div>
+              <div class="desf-b"><i style="width:<?= round(100 * $d['total'] / $maxD, 1) ?>%;background:<?= $COR_GRUPO[$grupo] ?>"></i></div>
+              <div class="desf-n"><?= num($d['total']) ?><small><?= pct($totD ? 100.0 * $d['total'] / $totD : 0, 0) ?></small></div>
+            </a>
+          <?php endforeach; ?>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+
+  <?php
+  // ---------------- por que ficaram fora da conta (fatos objetivos, sem IA)
+  $FO = $DEC['fora']; $fT = (int)$FO['total'];
+  if ($fT):
+    $lnk = function ($extra) { return h(url(array_merge(array('res' => 'incerto', 'desfecho' => null, 'msgs' => null, 'resp' => null, 'pg' => null), $extra))) . '#lista'; };
+    $lin = function ($rot, $n, $extra, $base = null) use ($fT, $lnk) {
+        $b = max(1, $base === null ? $fT : (int)$base);
+        return '<a class="fo-l" href="' . $lnk($extra) . '"><span>' . h($rot) . '</span><div class="fo-b"><i style="width:' . round(100 * $n / $b, 1) . '%"></i></div><b>' . num($n) . '</b><small>' . pct(100.0 * $n / $b, 0) . '</small></a>';
+    };
+    $desfFora = array();
+    foreach ($DS as $k => $d) { if (!empty($d['incerto'])) { $desfFora[$k] = (int)$d['incerto']; } }
+    arsort($desfFora);
+  ?>
+  <div class="painel c12" id="fora">
+    <h3 class="cab-painel">Por que <?= num($fT) ?> conversas ficaram fora da conta <?= explica('fora_conta') ?></h3>
+    <p class="leg">São conversas em que não havia um pedido de suporte para avaliar. Os números abaixo vêm direto das mensagens, sem depender da IA.</p>
+    <div class="fo-grade">
+      <div>
+        <div class="sub-h">Quantas mensagens o cliente mandou</div>
+        <?= $lin('Nenhuma', (int)$FO['m0'], array('msgs' => '0')) ?>
+        <?= $lin('Só 1 mensagem', (int)$FO['m1'], array('msgs' => '1')) ?>
+        <?= $lin('2 ou 3 mensagens', (int)$FO['m2a3'], array('msgs' => '2a3')) ?>
+        <?= $lin('4 ou mais', (int)$FO['m4mais'], array('msgs' => '4mais')) ?>
+      </div>
+      <div>
+        <div class="sub-h">Quem respondeu<?= (int)$FO['com_msg'] < $fT ? ' (nas ' . num($FO['com_msg']) . ' em que o cliente escreveu)' : '' ?></div>
+        <?= $lin('Ninguém respondeu', (int)$FO['r_ninguem'], array('resp' => 'ninguem'), $FO['com_msg']) ?>
+        <?= $lin('Só a Guta', (int)$FO['r_guta'], array('resp' => 'guta'), $FO['com_msg']) ?>
+        <?= $lin('Um atendente', (int)$FO['r_humano'], array('resp' => 'humano'), $FO['com_msg']) ?>
+        <p class="leg" style="margin:10px 0 0"><?= num($FO['curtas']) ?> duraram menos de 5 minutos e <?= num($FO['sem_resposta']) ?> terminaram com a última mensagem do cliente sem resposta.</p>
+      </div>
+      <div>
+        <div class="sub-h">O que a IA identificou</div>
+        <?php $semDet = 0; foreach ($desfFora as $k => $n): if ($k === 'pendente' || $k === 'indefinido') { $semDet += $n; continue; } list($rot) = rotDesfecho($k); ?>
+          <?= $lin($rot, $n, array('desfecho' => $k)) ?>
+        <?php endforeach; ?>
+        <?php if ($semDet): ?><?= $lin('Ainda sendo relidas', $semDet, array('desfecho' => 'pendente')) ?><?php endif; ?>
+        <?php if (!$desfFora): ?><p class="leg">Nada identificado ainda.</p><?php endif; ?>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <div class="painel c6" data-tour="3" data-tour-titulo="Cliente x IA" data-tour-texto="Compara a nota que o cliente deu com o veredito da IA. Se muitas conversas com nota 4 ou 5 aparecem como não resolvidas, a régua da IA está rígida demais e vale validar algumas.">
     <h3 class="cab-painel">O que o cliente disse e o que a IA concluiu <?= explica('cliente_ia') ?></h3>
     <p class="leg">Veredito da IA conforme a nota do cliente</p>
     <div class="linhas-pilha">
@@ -171,7 +293,7 @@ function taxaRes($d)
       </div>
     <?php else: ?><div class="vazio">Sem falhas registradas.</div><?php endif; ?>
 
-    <div class="precisao" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--linha-2)" data-tour="3" data-tour-titulo="Precisão da IA" data-tour-texto="Quando alguém valida uma conversa, a avaliação humana passa a valer no indicador. Aqui aparece quanto a IA acerta.">
+    <div class="precisao" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--linha-2)" data-tour="4" data-tour-titulo="Precisão da IA" data-tour-texto="Quando alguém valida uma conversa, a avaliação humana passa a valer no indicador. Aqui aparece quanto a IA acerta.">
       <h3 class="cab-painel">Precisão da IA <?= explica('precisao_ia') ?></h3>
       <?php if ((int)$PREC['n']): ?>
         <div class="grande"><?= pct(100 * $PREC['concorda'] / $PREC['n'], 0) ?></div>
@@ -208,8 +330,20 @@ function taxaRes($d)
     <a class="chip <?= $X['semresp'] ? 'on' : '' ?>" href="<?= h(url(array('semresp' => $X['semresp'] ? null : '1', 'pg' => null))) ?>#lista">Cliente sem resposta</a>
     <a class="chip <?= $X['risco'] === 'alto' ? 'on' : '' ?>" href="<?= h(url(array('risco' => $X['risco'] === 'alto' ? null : 'alto', 'pg' => null))) ?>#lista">Risco alto</a>
     <a class="chip <?= $X['validado'] === 'nao' ? 'on' : '' ?>" href="<?= h(url(array('validado' => $X['validado'] === 'nao' ? null : 'nao', 'pg' => null))) ?>#lista">Ainda não validadas</a>
-    <?php if ($temFiltro): ?><a class="chip" href="<?= h(url(array(), array('res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'pg'))) ?>#lista">Limpar filtros</a><?php endif; ?>
+    <?php if ($temFiltro): ?><a class="chip" href="<?= h(url(array(), $CHAVES_X)) ?>#lista">Limpar filtros</a><?php endif; ?>
   </div>
+  <?php
+  $ativos = array();
+  if ($X['desfecho'] !== '') { list($r0) = rotDesfecho($X['desfecho']); $ativos['desfecho'] = $r0; }
+  if ($X['msgs'] !== '') { $mm = array('0' => 'Cliente não mandou mensagem', '1' => 'Cliente mandou 1 mensagem', '2a3' => 'Cliente mandou 2 ou 3 mensagens', '4mais' => 'Cliente mandou 4 ou mais'); $ativos['msgs'] = $mm[$X['msgs']]; }
+  if ($X['resp'] !== '') { $rr = array('ninguem' => 'Ninguém respondeu', 'guta' => 'Só a Guta respondeu', 'humano' => 'Atendente respondeu'); $ativos['resp'] = $rr[$X['resp']]; }
+  if ($X['motivo'] !== '') { $ativos['motivo'] = rotulo('MOTIVOS_CONTATO', $X['motivo']); }
+  if ($X['falha'] !== '') { $ativos['falha'] = rotulo('CATEGORIAS', $X['falha']); }
+  if ($ativos): ?>
+  <div class="grupo"><span class="rot">Filtrando por</span>
+    <?php foreach ($ativos as $k => $rot): ?><a class="chip on" href="<?= h(url(array($k => null, 'pg' => null))) ?>#lista" title="Tirar este filtro"><?= h($rot) ?> ✕</a><?php endforeach; ?>
+  </div>
+  <?php endif; ?>
 </div>
 
 <?php foreach ($CONVS as $c):
@@ -228,7 +362,9 @@ function taxaRes($d)
       <span><?= h(isset($GLOBALS['MOTIVOS_CONTATO'][$c['motivo_contato']]) ? $GLOBALS['MOTIVOS_CONTATO'][$c['motivo_contato']] : '') ?></span>
       <span>Qualidade <?= $c['nota_qa'] === null ? '—' : (int)$c['nota_qa'] ?></span>
       <span><?= $c['nota_csat'] === null ? 'Sem nota do cliente' : 'Nota do cliente: ' . (int)$c['nota_csat'] ?></span>
+      <?php if ($c['desfecho'] && $c['desfecho'] !== 'indefinido'): list($rd) = rotDesfecho($c['desfecho']); ?><span class="desfecho-tag"><?= h($rd) ?></span><?php endif; ?>
       <?php if ($semResp): ?><span style="color:var(--vermelho-2)">Cliente ficou sem resposta</span><?php endif; ?>
+      <span><?= (int)$c['msgs_cliente'] ?> msg do cliente</span>
       <?php if ($c['maior_espera_min'] !== null && (float)$c['maior_espera_min'] >= 30): ?><span>Maior espera <?= duracao($c['maior_espera_min']) ?></span><?php endif; ?>
     </div>
     <?php if ($c['resumo']): ?><p class="resumo"><?= h($c['resumo']) ?></p><?php endif; ?>

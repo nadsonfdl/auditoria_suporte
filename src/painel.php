@@ -455,7 +455,8 @@ function kpisQa($F, $ini, $fim)
                       count(*) FILTER (WHERE teve_humano) AS com_humano,
                       count(*) FILTER (WHERE teve_humano AND resolvido = 'sim') AS com_humano_resolvidas,
                       count(*) FILTER (WHERE NOT teve_humano AND resolvido IN ('sim','parcial','nao')) AS so_guta_conclusivas,
-                      count(*) FILTER (WHERE teve_humano AND resolvido IN ('sim','parcial','nao')) AS com_humano_conclusivas
+                      count(*) FILTER (WHERE teve_humano AND resolvido IN ('sim','parcial','nao')) AS com_humano_conclusivas,
+                      count(*) FILTER (WHERE resolvido = 'incerto') AS incertas
                FROM auditoria.vw_painel_qa WHERE $w", $p);
 }
 
@@ -580,6 +581,9 @@ function filtrosConversas()
         'validado' => $ok('validado', array('sim', 'nao', 'discorda')),
         'motivo'   => $ok('motivo', array_keys($GLOBALS['MOTIVOS_CONTATO'])),
         'falha'    => $ok('falha', array_keys($GLOBALS['CATEGORIAS'])),
+        'desfecho' => $ok('desfecho', array_merge(array_keys($GLOBALS['DESFECHOS']), array('pendente'))),
+        'msgs'     => $ok('msgs', array('0', '1', '2a3', '4mais')),
+        'resp'     => $ok('resp', array('ninguem', 'guta', 'humano')),
     );
 }
 
@@ -598,6 +602,14 @@ function whereConversas($F, $X, &$p)
     if ($X['validado'] === 'discorda') { $w .= ' AND humano_resolvido IS NOT NULL AND humano_resolvido <> resolvido_ia'; }
     if ($X['motivo'] !== '') { $w .= ' AND motivo_contato = ?'; $p[] = $X['motivo']; }
     if ($X['falha'] !== '') { $w .= " AND categoria_falha = ? AND resolvido IN ('nao','parcial')"; $p[] = $X['falha']; }
+    if ($X['desfecho'] === 'pendente') { $w .= ' AND desfecho IS NULL'; }
+    elseif ($X['desfecho'] !== '') { $w .= ' AND desfecho = ?'; $p[] = $X['desfecho']; }
+    $msgs = array('0' => 'COALESCE(msgs_cliente,0) = 0', '1' => 'msgs_cliente = 1', '2a3' => 'msgs_cliente BETWEEN 2 AND 3', '4mais' => 'msgs_cliente >= 4');
+    if ($X['msgs'] !== '') { $w .= ' AND ' . $msgs[$X['msgs']]; }
+    if ($X['resp'] === 'ninguem') { $w .= ' AND COALESCE(msgs_atendente,0) = 0 AND COALESCE(msgs_bot,0) = 0'; }
+    if ($X['resp'] === 'guta') { $w .= ' AND NOT teve_humano AND COALESCE(msgs_bot,0) > 0'; }
+    if ($X['resp'] === 'humano') { $w .= ' AND teve_humano'; }
+    if ($X['resp'] !== '') { $w .= ' AND COALESCE(msgs_cliente,0) > 0'; }
     return $w;
 }
 
@@ -624,6 +636,22 @@ function decomposicaoQa($F, $X)
                  WHERE $w AND resolvido IN ('nao','parcial') AND categoria_falha IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 8", $p);
     $nota = q("SELECT CASE WHEN nota_csat IS NULL THEN 'sem' WHEN nota_csat >= 4 THEN 'boa' ELSE 'baixa' END AS g, resolvido AS k, count(*) AS n
                FROM auditoria.vw_painel_qa WHERE $w GROUP BY 1, 2", $p);
+    // o que aconteceu (desfecho detalhado pela IA; NULL = ainda não relida)
+    $desf = q("SELECT COALESCE(desfecho, 'pendente') AS d, resolvido AS k, count(*) AS n FROM auditoria.vw_painel_qa WHERE $w GROUP BY 1, 2", $p);
+    // fatos objetivos das conversas que ficaram fora da conta (não dependem da IA)
+    $pi = $p;
+    $fora = q1("SELECT count(*) AS total,
+                       count(*) FILTER (WHERE COALESCE(msgs_cliente,0) = 0) AS m0,
+                       count(*) FILTER (WHERE msgs_cliente = 1) AS m1,
+                       count(*) FILTER (WHERE msgs_cliente BETWEEN 2 AND 3) AS m2a3,
+                       count(*) FILTER (WHERE msgs_cliente >= 4) AS m4mais,
+                       count(*) FILTER (WHERE COALESCE(msgs_cliente,0) > 0 AND COALESCE(msgs_atendente,0) = 0 AND COALESCE(msgs_bot,0) = 0) AS r_ninguem,
+                       count(*) FILTER (WHERE COALESCE(msgs_cliente,0) > 0 AND NOT teve_humano AND COALESCE(msgs_bot,0) > 0) AS r_guta,
+                       count(*) FILTER (WHERE COALESCE(msgs_cliente,0) > 0 AND teve_humano) AS r_humano,
+                       count(*) FILTER (WHERE COALESCE(msgs_cliente,0) > 0) AS com_msg,
+                       count(*) FILTER (WHERE cliente_sem_resposta) AS sem_resposta,
+                       count(*) FILTER (WHERE COALESCE(duracao_min,0) < 5) AS curtas
+                FROM auditoria.vw_painel_qa WHERE $w AND resolvido = 'incerto'", $pi);
     $agrupa = function ($rows, $chave) {
         $o = array();
         foreach ($rows as $r) {
@@ -645,7 +673,18 @@ function decomposicaoQa($F, $X)
         'assuntos' => $assuntos,
         'falhas'   => $falhas,
         'nota'     => $agrupa($nota, 'g'),
+        'desfechos' => $agrupa($desf, 'd'),
+        'fora'     => $fora,
     );
+}
+
+/** Andamento da releitura das conversas antigas (preenche o desfecho) */
+function releituraQa()
+{
+    return q1("SELECT count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL) AS pendentes,
+                      count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas >= 3) AS travadas,
+                      count(*) FILTER (WHERE resolvido IS NOT NULL) AS total
+               FROM auditoria.qa_conversas");
 }
 
 /** Precisão da IA medida pelas validações humanas */
