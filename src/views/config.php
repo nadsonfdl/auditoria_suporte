@@ -119,6 +119,8 @@ $status = array(
 .log{width:100%;border-collapse:collapse;font-size:12.5px}
 .log th{text-align:left;color:var(--tinta-3);font-weight:500;padding:0 8px 8px;border-bottom:1px solid var(--linha)}
 .log td{padding:8px;border-bottom:1px solid var(--linha-2);vertical-align:top}
+.cf-banco-st{flex:none;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;align-self:flex-start}
+.cf-banco-st.ok{color:#0a6b3c;background:#e6f4e8}.cf-banco-st.pend{color:#8a4b08;background:#fdf0dc}
 .log .ok{color:#0a6b3c;font-weight:600}.log .falha{color:var(--vermelho-2);font-weight:600}
 @media (max-width:980px){
   .cf-grade{grid-template-columns:minmax(0,1fr)}
@@ -141,7 +143,7 @@ $status = array(
 <nav class="cf-indice" aria-label="Seções das configurações">
   <a href="#geral">Geral</a><a href="#metas">Metas</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
   <a href="#posvendas">Pós-vendas</a><a href="#qualidade">Auditoria por IA</a><a href="#temas">Problemas recorrentes</a>
-  <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#envios">Histórico de envios</a>
+  <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#envios">Histórico de envios</a><a href="#banco">Atualização do banco</a>
 </nav>
 <div>
 
@@ -240,6 +242,21 @@ $status = array(
     <?= cfCampo('wa_webhook_url', 'Endereço do webhook', '', 'url') ?>
   </div>
 <?php cfFim(cfTeste('testar_whatsapp', 'Enviar WhatsApp de teste', 'número com DDD')); ?>
+<section class="cf-secao painel" id="banco">
+  <?php $pend = sqlPendente(); $ultSql = sqlUltimaAplicacao(); ?>
+  <div class="cf-cab"><div><h2>Atualização do banco</h2>
+    <p>Quando o código do painel é atualizado, às vezes o banco também precisa de ajustes (tabelas e visões novas). O botão aplica esses ajustes com a própria conexão do painel. Pode clicar quantas vezes quiser: nada é apagado e o que já existe é mantido.</p></div>
+    <span class="cf-banco-st <?= $pend ? 'pend' : 'ok' ?>"><?= $pend ? 'Atualização pendente' : 'Em dia' ?></span>
+  </div>
+  <div class="cf-corpo" style="display:block;font-size:13px;color:var(--tinta-2)">
+    <?= $ultSql ? 'Última atualização em ' . h(date('d/m/Y \à\s H:i', strtotime($ultSql))) . '.' : 'Ainda não foi atualizado por aqui.' ?>
+    <small style="display:block;color:var(--tinta-3);margin-top:4px;overflow-wrap:anywhere">Arquivos: <?= h(implode(', ', array_map('basename', sqlArquivos()))) ?></small>
+  </div>
+  <form class="cf-rodape" method="post" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Atualizando...'">
+    <input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="acao" value="atualizar_banco">
+    <button class="btn <?= $pend ? 'pri' : '' ?>" type="submit">Atualizar banco agora</button>
+  </form>
+</section>
 
 <section class="painel" id="envios">
   <h3 class="cab-painel">Histórico de envios</h3><p class="leg">Os 25 envios mais recentes, com o motivo quando algo falha</p>

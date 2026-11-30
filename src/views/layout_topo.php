@@ -164,6 +164,9 @@ input[type=date].campo{padding-right:10px;background-image:none}
 .btn{transition:background-color .15s ease,border-color .15s ease,transform .1s ease}
 .btn:active{transform:translateY(1px)}
 
+/* ---------- aviso de atualização do banco (só administradores) ---------- */
+.aviso-banco{display:block;margin:0 0 16px;padding:10px 14px;border-radius:10px;background:#fdf0dc;color:#6b3a06;font-size:13.5px;text-decoration:none;border:1px solid #f3d6a8}
+.aviso-banco strong{text-decoration:underline;text-underline-offset:3px}
 /* ---------- toast ---------- */
 .toast{position:fixed;right:24px;bottom:24px;z-index:60;background:var(--tinta);color:#fff;border-radius:10px;padding:12px 16px;display:flex;gap:9px;align-items:center;font-weight:500;box-shadow:0 12px 32px -10px rgba(15,29,51,.45);animation:toastIn .35s cubic-bezier(.2,.7,.2,1),toastOut .4s ease 4.2s forwards}
 .toast svg{color:#6ee7b7}
@@ -292,6 +295,9 @@ body.apresentar .sair-apresentacao{display:inline-flex}
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 14h10v6H7z"/></svg></button>
     </div>
   </header>
+  <?php if (!empty($ADMIN) && $pagina !== 'config' && sqlPendente()): ?>
+  <a class="aviso-banco" href="?p=config#banco">O banco precisa de uma atualização para as telas novas funcionarem. <strong>Atualizar agora</strong></a>
+  <?php endif; ?>
 
   <?php if ($pagina !== 'config'): ?>
   <form class="filtros" method="get" id="filtros" data-tour="4" data-tour-titulo="Filtre como quiser" data-tour-texto="Período, atendente, time e caixa de entrada. Todos os números e gráficos da tela se ajustam ao filtro.">

@@ -23,6 +23,11 @@ echo "código: $ANTES -> $DEPOIS"
 git --no-pager log --oneline "$ANTES..$DEPOIS" || true
 
 # 2. Sintaxe PHP (com o PHP do servidor)
+if ! command -v php >/dev/null 2>&1; then
+  echo "AVISO: php não existe nesta máquina (ex.: container do VS Code). O código já foi atualizado."
+  echo "Para o banco, entre no painel como administrador: Configurações > Atualização do banco > Atualizar banco agora."
+  exit 0
+fi
 for f in src/*.php bin/*.php public/*.php; do
   php -l "$f" >/dev/null || { echo "ERRO de sintaxe em $f"; exit 1; }
 done
@@ -42,5 +47,11 @@ for s in sql/*.sql; do
   echo "$OUT" | grep -v NOTICE || true
   echo "sql: $s ok"
 done
+
+# registra a versão aplicada (o painel usa isso para avisar quando há atualização pendente)
+ASS=$(cat sql/*.sql | md5sum | cut -d' ' -f1)
+PGPASSWORD="$DBPASS" psql -q -h "$DBH" -p "$DBP" -U "$DBU" -d "$DBN" -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO auditoria.config (chave, valor) VALUES ('sql_assinatura', '$ASS'), ('sql_aplicado_em', to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))
+   ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor" >/dev/null
 
 echo "== concluído"

@@ -290,6 +290,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         voltar('#temas');
     }
+    if ($ADMIN && $acao === 'atualizar_banco') {
+        $r = aplicarSql();
+        $ult = end($r);
+        if ($ult && !$ult[1]) {
+            aviso('Falhou em ' . $ult[0] . ': ' . $ult[2], true);
+        } else {
+            aviso('Banco atualizado: ' . count($r) . ' arquivo(s) aplicado(s) sem erro.');
+        }
+        voltar('#banco');
+    }
     if ($ADMIN && $acao === 'rodar_qa') {
         try {
             $n = processarQualidade(5);
@@ -409,6 +419,11 @@ if ($pagina === 'qualidade') {
     $risc = conversasEmRisco($F, 12);
     $taxaReal  = taxa($kq['resolvidas'], $kq['conclusivas']);
     $taxaRealA = taxa($kqa['resolvidas'], $kqa['conclusivas']);
+}
+if ($pagina === 'conversas' && !tabelaExiste('auditoria.qa_validacao')) {
+    aviso('Esta tela precisa da atualização do banco. ' . ($ADMIN ? 'Clique em "Atualizar banco agora" abaixo.' : 'Peça a um administrador para atualizar o banco em Configurações.'), true);
+    header('Location: ' . $SELF . '?p=' . ($ADMIN ? 'config#banco' : 'qualidade'));
+    exit;
 }
 if ($pagina === 'conversas') {
     $X   = filtrosConversas();

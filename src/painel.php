@@ -637,3 +637,74 @@ function precisaoIa()
                       count(*) FILTER (WHERE ia_resolvido = 'sim' AND humano_resolvido IN ('nao','parcial')) AS ia_branda
                FROM auditoria.qa_validacao");
 }
+
+// ---------------------------------------------------------------- atualização do banco pelo painel
+// Para servidores sem psql/terminal: aplica os sql/*.sql (todos idempotentes) com a conexão do próprio painel.
+function sqlArquivos()
+{
+    $l = glob(dirname(__DIR__) . '/sql/*.sql');
+    sort($l);
+    return $l;
+}
+
+function sqlAssinatura()
+{
+    $s = '';
+    foreach (sqlArquivos() as $f) {
+        $s .= file_get_contents($f);
+    }
+    return md5($s);
+}
+
+/** true quando os arquivos sql/ mudaram desde a última aplicação registrada */
+function sqlPendente()
+{
+    static $r = null;
+    if ($r === null) {
+        try {
+            $v = db()->query("SELECT valor FROM auditoria.config WHERE chave = 'sql_assinatura'")->fetchColumn();
+            $r = ($v !== sqlAssinatura());
+        } catch (Exception $e) {
+            $r = true;
+        }
+    }
+    return $r;
+}
+
+function sqlUltimaAplicacao()
+{
+    try {
+        $v = db()->query("SELECT valor FROM auditoria.config WHERE chave = 'sql_aplicado_em'")->fetchColumn();
+        return $v ? $v : null;
+    } catch (Exception $e) {
+        return null;
+    }
+}
+
+function tabelaExiste($nome)
+{
+    $st = db()->prepare('SELECT to_regclass(?) IS NOT NULL');
+    $st->execute(array($nome));
+    $v = $st->fetchColumn();
+    return $v === true || $v === 't' || $v === 1 || $v === '1';
+}
+
+/** Aplica os arquivos em ordem; para no primeiro erro. Retorna lista de array(arquivo, ok, erro). */
+function aplicarSql()
+{
+    $pdo = db();
+    $res = array();
+    foreach (sqlArquivos() as $f) {
+        try {
+            $pdo->exec(file_get_contents($f));
+            $res[] = array(basename($f), true, '');
+        } catch (Exception $e) {
+            $res[] = array(basename($f), false, $e->getMessage());
+            return $res;
+        }
+    }
+    $up = $pdo->prepare("INSERT INTO auditoria.config (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor");
+    $up->execute(array('sql_assinatura', sqlAssinatura()));
+    $up->execute(array('sql_aplicado_em', date('Y-m-d H:i:s')));
+    return $res;
+}
