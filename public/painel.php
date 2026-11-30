@@ -14,6 +14,41 @@ require __DIR__ . '/../src/ia.php';
 require __DIR__ . '/../src/qa.php';
 date_default_timezone_set('America/Sao_Paulo');
 
+// ---------------------------------------------------------------- erro inesperado: página amigável
+// Administradores veem a mensagem técnica (para diagnosticar sem acesso ao log); os demais, só um aviso.
+// Tudo também vai para o log do Apache via error_log.
+function paginaErro($msg, $onde)
+{
+    error_log('[auditoria_suporte] ' . $msg . ' em ' . $onde);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    $admin = !empty($GLOBALS['ADMIN']);
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erro no painel</title>'
+       . '<div style="font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:12vh auto;padding:0 20px;color:#0c2133">'
+       . '<h1 style="font-size:20px">Esta tela não carregou</h1>'
+       . '<p>Algo deu errado ao montar esta página.</p>'
+       . ($admin ? '<p style="margin-top:18px;font-size:13px;color:#4a5b6e">Detalhe técnico (visível só para administradores):</p>'
+          . '<pre style="white-space:pre-wrap;word-break:break-word;background:#f3f6f9;border:1px solid #dde4ec;border-radius:8px;padding:12px;font-size:12.5px">'
+          . htmlspecialchars($msg . "\n" . $onde, ENT_QUOTES, 'UTF-8') . '</pre>'
+          . '<p style="font-size:13px">Se o detalhe falar de tabela, visão ou coluna que não existe, use <a href="?p=config#banco">Configurações &gt; Atualização do banco</a>.</p>' : '')
+       . '<p><a href="?p=visao">Voltar ao Diagnóstico</a></p></div>';
+    exit;
+}
+set_exception_handler(function ($e) {
+    paginaErro(get_class($e) . ': ' . $e->getMessage(), basename($e->getFile()) . ':' . $e->getLine());
+});
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true)) {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        paginaErro($e['message'], basename($e['file']) . ':' . $e['line']);
+    }
+});
+
 // ---------------------------------------------------------------- imagens da marca (públicas, lista fechada)
 // painel.php?img=logo-igut-branca.png — usadas no login, na barra lateral e nos e-mails
 if (isset($_GET['img'])) {

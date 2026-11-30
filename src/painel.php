@@ -695,10 +695,16 @@ function aplicarSql()
     $pdo = db();
     $res = array();
     foreach (sqlArquivos() as $f) {
+        // cada arquivo numa transação: se algo falhar no meio, nada daquele arquivo fica pela metade
         try {
+            $pdo->beginTransaction();
             $pdo->exec(file_get_contents($f));
+            $pdo->commit();
             $res[] = array(basename($f), true, '');
         } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $res[] = array(basename($f), false, $e->getMessage());
             return $res;
         }
