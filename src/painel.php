@@ -583,6 +583,9 @@ function filtrosConversas()
         'falha'    => $ok('falha', array_keys($GLOBALS['CATEGORIAS'])),
         'desfecho' => $ok('desfecho', array_merge(array_keys($GLOBALS['DESFECHOS']), array('pendente'))),
         'msgs'     => $ok('msgs', array('0', '1', '2a3', '4mais')),
+        'sit'      => $ok('sit', array_keys($GLOBALS['SITUACOES'])),
+        'fech'     => $ok('fech', array_keys($GLOBALS['ENCERRAMENTOS'])),
+        'amostra'  => $ok('amostra', array('1')),
         'resp'     => $ok('resp', array('ninguem', 'guta', 'humano')),
     );
 }
@@ -610,6 +613,9 @@ function whereConversas($F, $X, &$p)
     if ($X['resp'] === 'guta') { $w .= ' AND NOT teve_humano AND COALESCE(msgs_bot,0) > 0'; }
     if ($X['resp'] === 'humano') { $w .= ' AND teve_humano'; }
     if ($X['resp'] !== '') { $w .= ' AND COALESCE(msgs_cliente,0) > 0'; }
+    if ($X['sit'] !== '') { $w .= ' AND situacao = ?'; $p[] = $X['sit']; }
+    if ($X['fech'] !== '') { $w .= ' AND ' . sqlEncerramento() . ' = ?'; $p[] = $X['fech']; }
+    if ($X['amostra'] === '1') { $w .= ' AND humano_resolvido IS NULL'; }
     return $w;
 }
 
@@ -618,6 +624,11 @@ function listaConversas($F, $X, $pagina, $porPagina)
     $p = array();
     $w = whereConversas($F, $X, $p);
     $tot = q1("SELECT count(*) AS n FROM auditoria.vw_painel_qa WHERE $w", $p);
+    if ($X['amostra'] === '1') {
+        // amostra ao acaso (estável durante a semana, para duas pessoas conferirem as mesmas), só as ainda não conferidas
+        $rows = q("SELECT * FROM auditoria.vw_painel_qa WHERE $w ORDER BY md5(conversation_id::text || to_char(now(), 'IYYY-IW')) LIMIT 10", $p);
+        return array(count($rows), $rows);
+    }
     $rows = q("SELECT * FROM auditoria.vw_painel_qa WHERE $w ORDER BY criada_em DESC
                LIMIT " . (int)$porPagina . " OFFSET " . (int)(($pagina - 1) * $porPagina), $p);
     return array((int)$tot['n'], $rows);
@@ -678,10 +689,108 @@ function decomposicaoQa($F, $X)
     );
 }
 
+/** Minutos sem interação a partir dos quais o encerramento conta como "por falta de interação" */
+function minInatividade()
+{
+    return max(1, (int)conf('qa_min_inatividade', '10'));
+}
+
+/** Expressão SQL do tipo de encerramento (chaves de $ENCERRAMENTOS) */
+function sqlEncerramento()
+{
+    $n = minInatividade();
+    return "(CASE WHEN fatos_em IS NULL THEN 'pendente' WHEN encerrado_tipo IS NULL THEN 'desconhecido'
+                  WHEN encerrado_tipo = 'atendente' AND COALESCE(silencio_min, 0) < $n THEN 'atend_rapido'
+                  WHEN encerrado_tipo = 'atendente' THEN 'atend_inativ' ELSE encerrado_tipo END)";
+}
+
+/**
+ * Situações (o que aconteceu) com: quantas, como contam no indicador, quantas fechadas por falta de interação
+ * e a conferência humana (quantas conferidas e quantas a IA acertou).
+ */
+function situacoesQa($F, $X)
+{
+    $X['sit'] = '';
+    $X['amostra'] = '';
+    $p = array();
+    $w = whereConversas($F, $X, $p);
+    $n = minInatividade();
+    $rows = q("SELECT situacao AS s, count(*) AS total,
+                      count(*) FILTER (WHERE resolvido = 'sim') AS sim, count(*) FILTER (WHERE resolvido = 'parcial') AS parcial,
+                      count(*) FILTER (WHERE resolvido = 'nao') AS nao, count(*) FILTER (WHERE resolvido = 'incerto') AS incerto,
+                      count(*) FILTER (WHERE silencio_min >= $n) AS inativ,
+                      count(*) FILTER (WHERE fatos_em IS NOT NULL) AS com_fatos,
+                      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY silencio_min)::numeric, 0) AS silencio_med
+               FROM auditoria.vw_painel_qa WHERE $w GROUP BY 1", $p);
+    $p2 = array();
+    $w2 = whereConversas($F, $X, $p2);
+    $conf = q("SELECT situacao_ia AS s, count(*) AS n,
+                      count(*) FILTER (WHERE situacao = situacao_ia AND humano_resolvido = resolvido_ia) AS acerto
+               FROM auditoria.vw_painel_qa WHERE $w2 AND humano_resolvido IS NOT NULL GROUP BY 1", $p2);
+    $out = array();
+    foreach ($rows as $r) {
+        $out[$r['s']] = $r + array('conferidas' => 0, 'acerto' => 0);
+    }
+    foreach ($conf as $c) {
+        if (isset($out[$c['s']])) {
+            $out[$c['s']]['conferidas'] = (int)$c['n'];
+            $out[$c['s']]['acerto'] = (int)$c['acerto'];
+        }
+    }
+    return $out;
+}
+
+/** Como as conversas foram encerradas */
+function encerramentosQa($F, $X)
+{
+    $X['fech'] = '';
+    $X['amostra'] = '';
+    $p = array();
+    $w = whereConversas($F, $X, $p);
+    $o = array();
+    foreach (q("SELECT " . sqlEncerramento() . " AS k, count(*) AS n, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY silencio_min)::numeric, 0) AS med
+                FROM auditoria.vw_painel_qa WHERE $w GROUP BY 1", $p) as $r) {
+        $o[$r['k']] = $r;
+    }
+    return $o;
+}
+
+/** Planilha (CSV para Excel) da lista filtrada, com o link de cada conversa no iTalk */
+function csvConversas($F, $X)
+{
+    $X['amostra'] = '';
+    $p = array();
+    $w = whereConversas($F, $X, $p);
+    $rows = q("SELECT * FROM auditoria.vw_painel_qa WHERE $w ORDER BY criada_em DESC LIMIT 20000", $p);
+    $base = rtrim(conf('italk_url'), '/') . '/app/accounts/' . (int)cfg('account_id') . '/conversations/';
+    $rotRes = array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida', 'incerto' => 'Fora da conta');
+    $f = fopen('php://temp', 'w+');
+    fwrite($f, "\xEF\xBB\xBF");
+    fputcsv($f, array('Conversa', 'Link no iTalk', 'Data', 'Situação', 'Conta no indicador como', 'Conferida por', 'Atendente', 'Só a Guta',
+                      'Assunto', 'Motivo', 'Mensagens do cliente', 'Última mensagem de', 'Cliente visualizou a última resposta',
+                      'Encerrada por', 'Minutos sem interação até encerrar', 'Nota do cliente', 'Qualidade (IA)', 'Resumo da IA'), ';');
+    foreach ($rows as $r) {
+        $sit = isset($GLOBALS['SITUACOES'][$r['situacao']]) ? $GLOBALS['SITUACOES'][$r['situacao']][0] : $r['situacao'];
+        $vis = $r['ultima_resp_status'] === 'read' ? 'sim' : ($r['ultima_resp_status'] === 'delivered' ? 'não (entregue)' : ($r['ultimo_quem'] === 'suporte' ? 'canal não informa' : ''));
+        fputcsv($f, array($r['conversation_id'], $base . $r['conversation_id'], date('d/m/Y H:i', strtotime($r['criada_em'])), $sit,
+                          isset($rotRes[$r['resolvido']]) ? $rotRes[$r['resolvido']] : '', $r['validado_por'] ? $r['validado_por'] : '',
+                          $r['atendente'], ($r['teve_humano'] === false || $r['teve_humano'] === 'f') ? 'sim' : 'não',
+                          $r['assunto'], rotulo('MOTIVOS_CONTATO', $r['motivo_contato']), $r['msgs_cliente'],
+                          $r['ultimo_quem'] === 'cliente' ? 'cliente' : ($r['ultimo_quem'] === 'suporte' ? 'suporte' : ''), $vis,
+                          $r['encerrado_nome'], $r['silencio_min'] === null ? '' : str_replace('.', ',', (string)$r['silencio_min']),
+                          $r['nota_csat'], $r['nota_qa'], $r['resumo']), ';');
+    }
+    rewind($f);
+    $csv = stream_get_contents($f);
+    fclose($f);
+    return $csv;
+}
+
 /** Andamento da releitura das conversas antigas (preenche o desfecho) */
 function releituraQa()
 {
     return q1("SELECT count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL) AS pendentes,
+                      count(*) FILTER (WHERE fatos_em IS NULL AND resolvido IS NOT NULL) AS sem_fatos,
                       count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas >= 3) AS travadas,
                       count(*) FILTER (WHERE resolvido IS NOT NULL) AS total
                FROM auditoria.qa_conversas");

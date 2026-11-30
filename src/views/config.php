@@ -188,6 +188,7 @@ $status = array(
   <?= cfCampo('qa_lote', 'Conversas por execução', 'O agendador roda a cada 5 minutos. 15 por execução ≈ 4.300 por dia.', 'number', 'min="1" max="100"') ?>
   <?= cfCampo('qa_amostra_pct', 'Amostra (%)', '100 = todas as conversas encerradas.', 'number', 'min="1" max="100"') ?>
   <?= cfCampo('qa_dias', 'Analisar conversas dos últimos (dias)', '', 'number', 'min="1" max="120"') ?>
+  <?= cfCampo('qa_min_inatividade', 'Falta de interação (minutos)', 'Encerrar a conversa esse tempo ou mais depois da última mensagem conta como "por falta de interação".', 'number', 'min="1" max="240"') ?>
   <div class="linha-chaves"><?= cfChave('qa_para_fila', 'Conversas com risco alto e sem nota entram na auditoria do supervisor') ?></div>
   <div class="linha-chaves"><?= cfChave('qa_reclassificar', 'Reler as conversas já auditadas para detalhar o que aconteceu em cada uma (usa as sobras de cada execução)') ?></div>
 <?php cfFim('<form method="post" style="margin-left:auto"><input type="hidden" name="csrf" value="' . h(csrf()) . '"><input type="hidden" name="acao" value="rodar_qa"><button class="btn" type="submit">Auditar 5 conversas agora</button></form>'); ?>

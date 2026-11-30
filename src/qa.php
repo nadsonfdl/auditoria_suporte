@@ -28,47 +28,92 @@ $GLOBALS['MOTIVOS_CONTATO'] = array(
 // O que aconteceu de fato na conversa (mais detalhado que o veredito sim/parcial/nao/incerto).
 // Os três últimos não são atendimento a resolver: ficam fora da conta da resolução real.
 $GLOBALS['DESFECHOS'] = array(
-    'resolvido_confirmado'  => array('Resolvido e o cliente confirmou', 'O cliente disse que deu certo ou agradeceu confirmando a solução.'),
-    'resolvido_sem_retorno' => array('Respondido com solução, cliente não voltou', 'O suporte deu uma resposta que resolve o pedido, mas o cliente não confirmou.'),
-    'aguardando_cliente'    => array('Suporte pediu informação e o cliente sumiu', 'Ficou faltando um dado, print ou teste do cliente, que não respondeu mais.'),
+    'resolvido_confirmado'  => array('Cliente confirmou a solução', 'O cliente disse que deu certo ou agradeceu confirmando que resolveu.'),
+    'resolvido_sem_retorno' => array('Recebeu a solução e não respondeu', 'O suporte deu uma resposta que resolve o pedido, mas o cliente não voltou para confirmar.'),
+    'aguardando_cliente'    => array('Explicou o problema e sumiu antes da solução', 'O cliente contou o problema, mas parou de responder antes de chegar à solução (ex.: o suporte pediu um dado, print ou teste).'),
     'encaminhado'           => array('Encaminhado para outra área', 'Virou chamado, foi para o desenvolvimento ou outro setor; não terminou resolvido na conversa.'),
     'nao_resolvido'         => array('Atendido, mas ficou sem solução', 'O suporte respondeu, mas não resolveu, resolveu errado ou o cliente continuou com o problema.'),
     'sem_resposta'          => array('Cliente ficou sem resposta', 'O cliente fez um pedido real e ninguém respondeu, ou a última mensagem dele ficou sem retorno.'),
-    'so_cumprimento'        => array('Cliente só cumprimentou e sumiu', 'Mandou "bom dia", "olá" ou algo sem pedido e não voltou depois de ser atendido.'),
-    'nao_e_atendimento'     => array('Não é atendimento', 'Notificação automática (GitHub, Google, sistemas), propaganda, newsletter ou mensagem enviada por engano.'),
+    'so_cumprimento'        => array('Só mandou um cumprimento e sumiu', 'Mandou "bom dia", "olá" ou algo sem pedido e não voltou.'),
+    'nao_e_atendimento'     => array('Não era atendimento', 'Notificação automática (GitHub, Google, sistemas), propaganda, newsletter ou mensagem enviada por engano.'),
     'sem_mensagem_cliente'  => array('Sem mensagem do cliente', 'A conversa não tem nenhuma mensagem do cliente (contato iniciado pela empresa ou só eventos do sistema).'),
-    'indefinido'            => array('Sem classificação', 'A IA não informou o desfecho.'),
+    'indefinido'            => array('Sem classificação', 'A IA não informou o que aconteceu.'),
+);
+// Situações mostradas ao diretor: o desfecho da IA cruzado com os fatos das mensagens (função SQL auditoria.situacao)
+$GLOBALS['SITUACOES'] = array(
+    'resolvido_confirmado' => array('Cliente confirmou a solução', 'Disse que deu certo ou agradeceu confirmando.'),
+    'solucao_visualizada'  => array('Recebeu a solução, visualizou e não respondeu', 'O iTalk registrou que o cliente leu a última resposta do suporte.'),
+    'solucao_sem_retorno'  => array('Recebeu a solução e não respondeu', 'Sem confirmação de leitura: o canal não informa ou a mensagem não foi lida.'),
+    'explicou_e_sumiu'     => array('Explicou o problema e sumiu antes da solução', 'Contou o problema, mas parou de responder antes de resolver (ex.: o suporte pediu um print).'),
+    'encaminhado'          => array('Encaminhado para outra área', 'Virou chamado ou foi para o desenvolvimento ou outro setor.'),
+    'nao_resolvido'        => array('Atendido, mas ficou sem solução', 'O suporte respondeu, mas o problema continuou.'),
+    'sem_resposta'         => array('Cliente ficou sem resposta', 'Fez um pedido real e ninguém respondeu, ou a última mensagem dele ficou sem retorno.'),
+    'so_cumprimento'       => array('Só mandou um cumprimento e sumiu', '"Bom dia", "olá" e mais nada. Identificado pelas mensagens ou pela IA.'),
+    'nao_e_atendimento'    => array('Não era atendimento', 'Notificação automática, propaganda ou mensagem por engano.'),
+    'sem_mensagem_cliente' => array('Sem mensagem do cliente', 'Contato iniciado pela empresa ou só eventos do sistema.'),
+    'em_analise'           => array('Ainda em análise pela IA', 'Auditada antes deste detalhamento; a IA está relendo.'),
+);
+$GLOBALS['ENCERRAMENTOS'] = array(
+    'atend_rapido' => 'Atendente encerrou logo após a última mensagem',
+    'atend_inativ' => 'Atendente encerrou por falta de interação',
+    'automacao'    => 'Encerrada pela automação',
+    'bot'          => 'Encerrada pela Guta',
+    'desconhecido' => 'Não foi possível identificar quem encerrou',
+    'pendente'     => 'Fatos ainda sendo levantados',
 );
 $GLOBALS['DESFECHOS_FORA'] = array('so_cumprimento', 'nao_e_atendimento', 'sem_mensagem_cliente');
 
-/** Métricas objetivas tiradas das mensagens (sem IA) */
+/** true se o texto é só cumprimento ("bom dia", "olá, tudo bem?"), sem pedido */
+function soCumprimento($t)
+{
+    $t = strtolower(strtr((string)$t, array('á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ç' => 'c',
+                                           'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u', 'Ç' => 'c')));
+    $t = preg_replace('/[^a-z ]+/', ' ', $t);
+    $palavras = array('bom', 'boa', 'bons', 'dia', 'dias', 'tarde', 'tardes', 'noite', 'noites', 'oi', 'oii', 'oie', 'ola', 'opa', 'eai', 'e', 'ai',
+                      'tudo', 'bem', 'td', 'tranquilo', 'joia', 'como', 'vai', 'pessoal', 'gente', 'suporte', 'equipe', 'alguem', 'ae', 'alo', 'hello', 'hi');
+    $sobra = trim(preg_replace('/\b(' . implode('|', $palavras) . ')\b/', ' ', $t));
+    return trim($t) !== '' && $sobra === '';
+}
+
+/** Métricas e fatos objetivos tirados das mensagens (sem IA) */
 function metricasConversa($msgs)
 {
     $m = array('msgs_cliente' => 0, 'msgs_atendente' => 0, 'msgs_bot' => 0, 'teve_humano' => false,
-               'maior_espera_min' => 0.0, 'cliente_sem_resposta' => false, 'duracao_min' => 0.0);
+               'maior_espera_min' => 0.0, 'cliente_sem_resposta' => false, 'duracao_min' => 0.0,
+               'ultimo_quem' => null, 'ultima_resp_status' => null, 'so_cumprimento' => false,
+               'encerrado_tipo' => null, 'encerrado_nome' => null, 'silencio_min' => null);
     $esperaDesde = null;
     $primeira = null;
     $ultima = null;
     $ultimoQuem = null;
+    $soOi = true;
+    $fechou = null;
     foreach ($msgs as $x) {
         $tipo = (int)g($x, 'message_type', 0);
-        if ($tipo === 2 || g($x, 'private') || g($x, 'content_type') === 'input_csat') {
-            continue;                                   // eventos do sistema, notas internas e pesquisa não contam
-        }
         $t = strtotime(ts(g($x, 'created_at')));
-        if (!$t) {
+        if ($tipo === 2) {                              // evento do sistema: procura quem encerrou
+            if ($t && preg_match('/(?:resolved|resolvida)\s+(?:by|por|pelo|pela)\s+(.+)$/iu', trim((string)g($x, 'content', '')), $mm)) {
+                $fechou = array($t, trim($mm[1]));
+            }
             continue;
+        }
+        if (g($x, 'private') || g($x, 'content_type') === 'input_csat' || !$t) {
+            continue;                                   // notas internas e pesquisa não contam
         }
         $primeira = $primeira === null ? $t : min($primeira, $t);
         $ultima = $ultima === null ? $t : max($ultima, $t);
         if ($tipo === 0) {
             $m['msgs_cliente']++;
+            if (g($x, 'attachments') || !soCumprimento(g($x, 'content', ''))) {
+                $soOi = false;
+            }
             if ($esperaDesde === null) {
                 $esperaDesde = $t;
             }
             $ultimoQuem = 'cliente';
         } else {
-            $bot = stripos((string)g($x, 'sender.type', g($x, 'sender_type', '')), 'bot') !== false || $tipo === 3;
+            $st = strtolower((string)g($x, 'sender.type', g($x, 'sender_type', '')));
+            $bot = $tipo === 3 || strpos($st, 'bot') !== false || strpos($st, 'captain') !== false || strpos($st, 'assistant') !== false;
             if ($bot) {
                 $m['msgs_bot']++;
             } else {
@@ -80,13 +125,68 @@ function metricasConversa($msgs)
                 $esperaDesde = null;
             }
             $ultimoQuem = 'suporte';
+            $m['ultima_resp_status'] = g($x, 'status') ? strtolower((string)g($x, 'status')) : null;
         }
     }
     $m['cliente_sem_resposta'] = $ultimoQuem === 'cliente';
+    $m['ultimo_quem'] = $ultimoQuem;
+    if ($ultimoQuem !== 'suporte') {
+        $m['ultima_resp_status'] = null;
+    }
+    $m['so_cumprimento'] = $m['msgs_cliente'] > 0 && $soOi;
     $m['duracao_min'] = $primeira !== null ? ($ultima - $primeira) / 60.0 : 0.0;
     $m['maior_espera_min'] = round($m['maior_espera_min'], 1);
     $m['duracao_min'] = round($m['duracao_min'], 1);
+    if ($fechou) {
+        $nome = $fechou[1];
+        $m['encerrado_nome'] = mb_cortar($nome, 80);
+        $m['encerrado_tipo'] = preg_match('/automation|system|sistema|automa|inactiv|inativ/i', $nome) ? 'automacao'
+                             : (preg_match('/guta|bot|captain|assistente|assistant/i', $nome) ? 'bot' : 'atendente');
+        if ($ultima !== null && $fechou[0] >= $ultima) {
+            $m['silencio_min'] = round(($fechou[0] - $ultima) / 60.0, 1);
+        }
+    }
     return $m;
+}
+
+/** Colunas de fatos para gravar a partir das métricas */
+function colunasFatos($met)
+{
+    $b = function ($v) { return $v === null ? null : ($v ? 'true' : 'false'); };
+    return array(
+        'ultimo_quem'        => g($met, 'ultimo_quem'),
+        'ultima_resp_status' => g($met, 'ultima_resp_status'),
+        'so_cumprimento'     => isset($met['so_cumprimento']) ? $b($met['so_cumprimento']) : null,
+        'encerrado_tipo'     => g($met, 'encerrado_tipo'),
+        'encerrado_nome'     => g($met, 'encerrado_nome'),
+        'silencio_min'       => g($met, 'silencio_min'),
+        'fatos_em'           => isset($met['msgs_cliente']) ? gmdate('c') : null,
+    );
+}
+
+/** Levanta os fatos objetivos das conversas já auditadas que ainda não os têm (só API do iTalk, sem IA) */
+function processarFatos($limite = 150)
+{
+    if (!confLigado('qa_ativo')) {
+        return 0;
+    }
+    $ok = 0;
+    foreach (q("SELECT conversation_id AS id FROM auditoria.qa_conversas WHERE fatos_em IS NULL AND resolvido IS NOT NULL
+                ORDER BY analisado_em DESC LIMIT " . (int)$limite) as $c) {
+        $id = (int)$c['id'];
+        try {
+            $met = metricasConversa(buscarMensagens($id));
+            $cols = array_merge(array('conversation_id' => $id, 'msgs_cliente' => $met['msgs_cliente'], 'msgs_atendente' => $met['msgs_atendente'],
+                                      'msgs_bot' => $met['msgs_bot'], 'teve_humano' => $met['teve_humano'] ? 'true' : 'false',
+                                      'cliente_sem_resposta' => $met['cliente_sem_resposta'] ? 'true' : 'false'), colunasFatos($met));
+            upsert('auditoria.qa_conversas', $cols, 'conversation_id');
+            $ok++;
+        } catch (Exception $e) {
+            // conversa apagada ou API fora: marca para não travar a fila
+            db()->prepare("UPDATE auditoria.qa_conversas SET fatos_em = now() WHERE conversation_id = ?")->execute(array($id));
+        }
+    }
+    return $ok;
 }
 
 function promptQualidade()
@@ -130,7 +230,7 @@ Valores permitidos:
 - desfecho (o que aconteceu de fato, escolha UM): resolvido_confirmado | resolvido_sem_retorno | aguardando_cliente | encaminhado | nao_resolvido | sem_resposta | so_cumprimento | nao_e_atendimento
     resolvido_confirmado: o cliente confirmou que deu certo.
     resolvido_sem_retorno: a resposta resolve o pedido, mas o cliente não confirmou.
-    aguardando_cliente: o suporte pediu dado, print ou teste e o cliente não respondeu mais.
+    aguardando_cliente: o cliente explicou o problema, mas parou de responder antes de chegar à solução (o suporte pediu dado, print ou teste, ou ainda estava verificando).
     encaminhado: virou chamado, foi para desenvolvimento ou outro setor, sem solução na conversa.
     nao_resolvido: houve atendimento, mas o problema continuou ou a resposta não resolvia.
     sem_resposta: o cliente fez um pedido real e ficou sem resposta (ninguém respondeu, ou a última mensagem dele ficou sem retorno).
@@ -275,6 +375,13 @@ function gravarQa($id, $met, $d, $erro)
         'maior_espera_min'     => g($met, 'maior_espera_min'),
         'cliente_sem_resposta' => isset($met['cliente_sem_resposta']) ? ($met['cliente_sem_resposta'] ? 'true' : 'false') : null,
         'duracao_min'          => g($met, 'duracao_min'),
+        'ultimo_quem'          => g($met, 'ultimo_quem'),
+        'ultima_resp_status'   => g($met, 'ultima_resp_status'),
+        'so_cumprimento'       => isset($met['so_cumprimento']) ? ($met['so_cumprimento'] ? 'true' : 'false') : null,
+        'encerrado_tipo'       => g($met, 'encerrado_tipo'),
+        'encerrado_nome'       => g($met, 'encerrado_nome'),
+        'silencio_min'         => g($met, 'silencio_min'),
+        'fatos_em'             => isset($met['msgs_cliente']) ? gmdate('c') : null,
         'resolvido'            => $resolvido,
         'desfecho'             => $desfecho,
         'nota_qa'              => $erro || $nota === null || !is_numeric($nota) ? null : max(0, min(100, (int)round($nota))),

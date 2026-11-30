@@ -43,6 +43,9 @@ $etapas = array(
     'qualidade' => function () {
         return processarQualidade() . ' conversa(s) auditada(s)';
     },
+    'fatos' => function () {
+        return processarFatos(150) . ' conversa(s) com fatos levantados';
+    },
 );
 
 foreach ($etapas as $nome => $fn) {

@@ -177,7 +177,7 @@ $CHAVES_CONFIG = array(
     'resumo_ativo' => 'b', 'resumo_dia' => 'n', 'resumo_hora' => 'n', 'resumo_emails' => 't', 'resumo_whatsapp' => 'b', 'resumo_whatsapps' => 't',
     'posvendas_emails' => 't', 'posvendas_whatsapp' => 'b', 'posvendas_whatsapps' => 't',
     'temas_ativo' => 'b', 'temas_janela_dias' => 'n', 'github_repo' => 't', 'github_token' => 's',
-    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b', 'qa_reclassificar' => 'b',
+    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b', 'qa_reclassificar' => 'b', 'qa_min_inatividade' => 'n',
     'smtp_host' => 't', 'smtp_porta' => 'n', 'smtp_seguranca' => 't', 'smtp_usuario' => 't', 'smtp_senha' => 's', 'smtp_de_email' => 't', 'smtp_de_nome' => 't',
     'wa_provedor' => 't', 'wa_italk_inbox_id' => 't', 'wa_evolution_url' => 't', 'wa_evolution_instancia' => 't', 'wa_evolution_apikey' => 's',
     'wa_zapi_instancia' => 't', 'wa_zapi_token' => 's', 'wa_zapi_client_token' => 's', 'wa_webhook_url' => 't',
@@ -227,13 +227,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         voltar('#item-' . $id);
     }
     // ---- conversas: validação humana do veredito da IA (corrige o indicador e mede a precisão da IA)
-    if ($acao === 'validar' && $id && in_array($txt('humano'), array('sim', 'parcial', 'nao'), true)) {
-        db()->prepare("INSERT INTO auditoria.qa_validacao (conversation_id, usuario, ia_resolvido, humano_resolvido, comentario)
-                       SELECT ?, ?, resolvido, ?, ? FROM auditoria.qa_conversas WHERE conversation_id = ?
+    if ($acao === 'validar' && $id && in_array($txt('humano'), array('sim', 'parcial', 'nao', 'incerto'), true)) {
+        $hd = isset($GLOBALS['DESFECHOS'][$txt('desfecho')]) && $txt('desfecho') !== 'indefinido' ? $txt('desfecho') : null;
+        $hr = $txt('humano');
+        if ($hd !== null && in_array($hd, $GLOBALS['DESFECHOS_FORA'], true)) {
+            $hr = 'incerto';                     // sem pedido para avaliar: fica fora da conta, qualquer que seja o botão
+        }
+        db()->prepare("INSERT INTO auditoria.qa_validacao (conversation_id, usuario, ia_resolvido, ia_desfecho, humano_resolvido, humano_desfecho, comentario)
+                       SELECT ?, ?, resolvido, desfecho, ?, ?, ? FROM auditoria.qa_conversas WHERE conversation_id = ?
                        ON CONFLICT (conversation_id) DO UPDATE SET usuario = EXCLUDED.usuario, humano_resolvido = EXCLUDED.humano_resolvido,
-                         comentario = EXCLUDED.comentario, criado_em = now()")
-            ->execute(array($id, $USUARIO, $txt('humano'), $txt('comentario') !== '' ? $txt('comentario') : null, $id));
-        aviso('Validação registrada. O indicador já considera a sua avaliação.');
+                         humano_desfecho = EXCLUDED.humano_desfecho, comentario = EXCLUDED.comentario, criado_em = now()")
+            ->execute(array($id, $USUARIO, $hr, $hd, $txt('comentario') !== '' ? $txt('comentario') : null, $id));
+        aviso('Conferência registrada. O indicador já considera a sua avaliação.');
+        $volta = isset($_POST['volta']) && preg_match('/^\?[a-zA-Z0-9_=&%.+\-]*$/', (string)$_POST['volta']) ? (string)$_POST['volta'] : null;
+        if ($volta !== null) {
+            header('Location: ' . $SELF . $volta . '#conv-' . $id);
+            exit;
+        }
         voltar('#conv-' . $id);
     }
     if ($acao === 'desfazer_validacao' && $id) {
@@ -363,6 +373,15 @@ unset($_SESSION['flash']);
 
 // ---------------------------------------------------------------- dados
 $F     = lerFiltros();
+
+// ---------------------------------------------------------------- planilha das conversas auditadas (com link do iTalk)
+if ($pagina === 'conversas' && isset($_GET['csv'])) {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="conversas_auditadas_' . date('Y-m-d') . '.csv"');
+    echo csvConversas($F, filtrosConversas());
+    exit;
+}
+
 $OPC   = opcoes();
 $corte = notaCorte();
 
@@ -466,6 +485,8 @@ if ($pagina === 'conversas') {
     list($TOTAL_CONV, $CONVS) = listaConversas($F, $X, $PG, 30);
     $DEC = decomposicaoQa($F, $X);
     $RELE = releituraQa();
+    $SIT  = situacoesQa($F, $X);
+    $ENC  = encerramentosQa($F, $X);
     $PREC = precisaoIa();
     $kq = kpisQa($F, $F['ini'], $F['fim']);
 }

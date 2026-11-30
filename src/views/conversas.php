@@ -1,6 +1,6 @@
 <?php
 $ROT_RES = array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida', 'incerto' => 'Fora da conta');
-$CHAVES_X = array('res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'desfecho', 'msgs', 'resp', 'pg');
+$CHAVES_X = array('res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'desfecho', 'msgs', 'resp', 'sit', 'fech', 'amostra', 'pg');
 // grupos do "o que aconteceu", na ordem em que aparecem
 $GRUPOS_DESF = array(
     'Resolvidas'                    => array('resolvido_confirmado', 'resolvido_sem_retorno'),
@@ -120,6 +120,42 @@ function taxaRes($d)
 .fo-b{height:7px;border-radius:4px;background:var(--linha-2);overflow:hidden}
 .fo-b i{display:block;height:100%;background:#9aa5b6;border-radius:4px}
 .desfecho-tag{color:var(--tinta-2)}
+.sit-cab{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.sit-resumo{font-size:14.5px;line-height:1.6;color:var(--tinta);margin:4px 0 14px;max-width:110ch}
+.sit-tab{border-top:1px solid var(--linha)}
+.sit-l{display:grid;grid-template-columns:minmax(0,2.3fr) 76px minmax(0,1.6fr) 96px 112px 170px;gap:14px;align-items:center;padding:11px 8px;border-bottom:1px solid var(--linha-2)}
+.sit-l.on{background:var(--pri-claro)}
+.sit-h{font-size:12px;color:var(--tinta-3);padding-top:10px;padding-bottom:8px}
+.sit-t b{display:block;font-weight:500;font-size:13.5px}
+.sit-t small{display:block;color:var(--tinta-3);font-size:12px;line-height:1.4;margin-top:1px}
+.sit-n,.sit-i,.sit-v{text-align:right;font-variant-numeric:tabular-nums}
+.sit-n b,.sit-i b,.sit-v b{display:block;font-weight:600}
+.sit-n small,.sit-i small,.sit-v small{display:block;color:var(--tinta-3);font-size:11.5px}
+.sit-a{display:flex;gap:6px;justify-content:flex-end}
+.sit-a .btn{padding:5px 10px;font-size:12.5px}
+.sit-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--tinta-3);margin:10px 0 0}
+.sit-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sit-rodape{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.sit-conf,.sit-se{background:#f6f8fb;border-radius:10px;padding:12px 14px;font-size:13px;color:var(--tinta-2)}
+.sit-conf b,.sit-se b{color:var(--tinta)}
+.sit-conf p,.sit-se p{margin:4px 0 0;line-height:1.5}
+.enc{max-width:760px}
+.enc-l{grid-template-columns:minmax(0,1fr) 120px 52px 38px}
+.enc-l.on{background:var(--pri-claro)}
+.enc-med{color:var(--tinta-3);font-size:12px}
+.fatos{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--tinta-2);margin:0 0 8px;padding:7px 10px;background:#f6f8fb;border-radius:8px}
+.fatos b{font-weight:600;color:var(--tinta)}
+.amostra-aviso{padding:12px 14px;border-radius:10px;background:var(--pri-claro);color:var(--pri-2);font-size:13.5px;margin:0 0 14px;line-height:1.5}
+.validar select{height:32px;font-size:12.5px;max-width:280px}
+@media (max-width:1100px){
+  .sit-h{display:none}
+  .sit-l{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t n" "c c" "i v" "a a";gap:8px 12px}
+  .sit-t{grid-area:t}.sit-n{grid-area:n}.sit-c{grid-area:c}.sit-i{grid-area:i;text-align:left}.sit-v{grid-area:v}.sit-a{grid-area:a;justify-content:flex-start}
+  .sit-i::before{content:"Fechadas por falta de interação";display:block;font-size:11.5px;color:var(--tinta-3)}
+  .sit-v::before{content:"Conferidas por pessoas";display:block;font-size:11.5px;color:var(--tinta-3)}
+  .sit-rodape{grid-template-columns:minmax(0,1fr)}
+  .enc-l{grid-template-columns:minmax(0,1fr) 60px 44px 34px}
+}
 @media (max-width:900px){.desf,.fo-grade{grid-template-columns:minmax(0,1fr)}.desf-l{grid-template-columns:minmax(0,1fr) 60px 52px}}
 @media (max-width:900px){.leg-res{grid-template-columns:repeat(2,minmax(0,1fr))}.conv-pe{flex-direction:column;align-items:flex-start}}
 </style>
@@ -167,36 +203,98 @@ function taxaRes($d)
   </div>
 
   <?php
-  // ---------------- o que aconteceu de fato
-  $DS = $DEC['desfechos']; $totD = 0; $maxD = 1;
-  foreach ($DS as $d) { $totD += $d['total']; $maxD = max($maxD, $d['total']); }
-  $pend = isset($DS['pendente']) ? $DS['pendente']['total'] : 0;
+  // ---------------- situações: o que aconteceu, como conta e quanto já foi conferido por pessoas
+  $SITS = $GLOBALS['SITUACOES']; $totS = 0; $confT = 0; $acertoT = 0;
+  foreach ($SIT as $r) { $totS += (int)$r['total']; $confT += (int)$r['conferidas']; $acertoT += (int)$r['acerto']; }
+  $sv = function ($k, $c = 'total') use ($SIT) { return isset($SIT[$k]) ? (int)$SIT[$k][$c] : 0; };
+  $nInat = minInatividade();
+  // "e se a régua fosse outra?"
+  $conc = $T['sim'] + $T['parcial'] + $T['nao'];
+  $visNao = $sv('solucao_visualizada', 'parcial') + $sv('solucao_visualizada', 'nao');
+  $simVis = $conc ? 100.0 * ($T['sim'] + $visNao) / $conc : null;
+  $expConc = $sv('explicou_e_sumiu', 'sim') + $sv('explicou_e_sumiu', 'parcial') + $sv('explicou_e_sumiu', 'nao');
+  $simExp = ($conc - $expConc) > 0 ? 100.0 * ($T['sim'] - $sv('explicou_e_sumiu', 'sim')) / ($conc - $expConc) : null;
   ?>
-  <div class="painel c12" id="desfechos" data-tour="2" data-tour-titulo="O que aconteceu" data-tour-texto="Em vez de só resolvida ou não, a IA diz o que aconteceu: se o cliente confirmou, se sumiu depois de pedirmos uma informação, se ficou sem resposta, se nem era um pedido de suporte. Clique numa linha para ver as conversas.">
-    <h3 class="cab-painel">O que aconteceu nas conversas <?= explica('desfecho') ?></h3>
-    <p class="leg">O desfecho de cada conversa, lido pela IA. Clique numa linha para ver as conversas.</p>
-    <?php if ($pend): ?>
-      <div class="aviso-rele"><?= num($pend) ?> de <?= num($totD) ?> conversas foram auditadas antes deste detalhamento e estão sendo relidas pela IA<?= (int)$RELE['pendentes'] ? ', cerca de ' . num(max(1, (int)conf('qa_lote', '15')) * 12) . ' por hora' : '' ?>. Enquanto isso, os fatos objetivos delas aparecem no quadro de baixo.
-        <?php if (!confLigado('qa_reclassificar')): ?> <b>A releitura está desligada em Configurações.</b><?php endif; ?></div>
+  <div class="painel c12" id="desfechos" data-tour="2" data-tour-titulo="O que aconteceu em cada conversa" data-tour-texto="Cada linha é uma situação, na linguagem do suporte. A barra mostra como essas conversas contam no indicador. Clique em Ver para abrir as conversas, ou em Conferir para revisar 10 ao acaso e medir se a IA acerta.">
+    <div class="sit-cab">
+      <div><h3 class="cab-painel">O que aconteceu nas conversas <?= explica('desfecho') ?></h3>
+        <p class="leg">A leitura da IA cruzada com fatos das mensagens: quem falou por último, se o cliente visualizou, quem encerrou e depois de quanto tempo.</p></div>
+      <a class="btn" href="<?= h(url(array('csv' => '1', 'pg' => null))) ?>">Baixar planilha com os links</a>
+    </div>
+    <p class="sit-resumo">
+      Das <?= num($totS) ?> conversas: <b><?= num($sv('resolvido_confirmado')) ?></b> tiveram a solução confirmada pelo cliente;
+      <b><?= num($sv('solucao_visualizada') + $sv('solucao_sem_retorno')) ?></b> receberam a solução e não responderam<?php if ($sv('solucao_visualizada')): ?> (<?= num($sv('solucao_visualizada')) ?> visualizaram)<?php endif; ?>;
+      <b><?= num($sv('explicou_e_sumiu')) ?></b> explicaram o problema e sumiram antes da solução;
+      <b><?= num($sv('so_cumprimento')) ?></b> só mandaram um cumprimento;
+      <b><?= num($sv('sem_resposta')) ?></b> ficaram sem resposta<?php if ($sv('em_analise')): ?>; <?= num($sv('em_analise')) ?> ainda estão em análise<?php endif; ?>.
+    </p>
+    <?php if ((int)$RELE['pendentes'] || (int)$RELE['sem_fatos']): ?>
+      <div class="aviso-rele">Em andamento: a IA está relendo <?= num($RELE['pendentes']) ?> conversas auditadas antes deste detalhamento<?= (int)$RELE['sem_fatos'] ? ' e o sistema está levantando os fatos de ' . num($RELE['sem_fatos']) . ' (quem encerrou, se o cliente visualizou)' : '' ?>. Os números desta tela vão se completando ao longo do dia.
+        <?php if (!confLigado('qa_reclassificar')): ?> <b>A releitura pela IA está desligada em Configurações.</b><?php endif; ?></div>
     <?php endif; ?>
-    <div class="desf">
-      <?php foreach ($GRUPOS_DESF as $grupo => $chaves):
-        $linhas = array(); $somaG = 0;
-        foreach ($chaves as $k) { if (!empty($DS[$k]['total'])) { $linhas[$k] = $DS[$k]; $somaG += $DS[$k]['total']; } }
-        if (!$linhas) continue; ?>
-        <div class="desf-g">
-          <div class="desf-gt"><i style="background:<?= $COR_GRUPO[$grupo] ?>"></i><?= h($grupo) ?><span><?= num($somaG) ?> · <?= pct($totD ? 100.0 * $somaG / $totD : 0, 0) ?></span></div>
-          <?php foreach ($linhas as $k => $d): list($rot, $txt) = rotDesfecho($k); $on = $X['desfecho'] === $k; ?>
-            <a class="desf-l <?= $on ? 'on' : '' ?>" href="<?= h(url(array('desfecho' => $on ? null : $k, 'pg' => null))) ?>#lista">
-              <div class="desf-t"><b><?= h($rot) ?></b><small><?= h($txt) ?></small></div>
-              <div class="desf-b"><i style="width:<?= round(100 * $d['total'] / $maxD, 1) ?>%;background:<?= $COR_GRUPO[$grupo] ?>"></i></div>
-              <div class="desf-n"><?= num($d['total']) ?><small><?= pct($totD ? 100.0 * $d['total'] / $totD : 0, 0) ?></small></div>
-            </a>
-          <?php endforeach; ?>
+
+    <div class="sit-tab" role="table">
+      <div class="sit-l sit-h" role="row">
+        <span>Situação</span><span>Conversas</span><span>Como conta no indicador</span><span title="Encerradas <?= $nInat ?> minutos ou mais depois da última mensagem">Fechadas por falta de interação</span><span>Conferidas por pessoas</span><span></span>
+      </div>
+      <?php foreach ($SITS as $k => $info): if (empty($SIT[$k]['total'])) continue; $r = $SIT[$k]; $on = $X['sit'] === $k; ?>
+        <div class="sit-l <?= $on ? 'on' : '' ?>" role="row">
+          <div class="sit-t"><b><?= h($info[0]) ?></b><small><?= h($info[1]) ?></small></div>
+          <div class="sit-n"><b><?= num($r['total']) ?></b><small><?= pct($totS ? 100.0 * $r['total'] / $totS : 0, 0) ?></small></div>
+          <div class="sit-c"><?= barraRes(array('sim' => (int)$r['sim'], 'parcial' => (int)$r['parcial'], 'nao' => (int)$r['nao'], 'incerto' => (int)$r['incerto']), array('sit' => $k)) ?></div>
+          <div class="sit-i"><?php if ((int)$r['com_fatos']): ?><b><?= num($r['inativ']) ?></b><small><?= pct(100.0 * $r['inativ'] / max(1, (int)$r['com_fatos']), 0) ?></small><?php else: ?><small>levantando</small><?php endif; ?></div>
+          <div class="sit-v"><?php if ((int)$r['conferidas']): ?><b><?= num($r['conferidas']) ?></b><small>IA certa em <?= pct(100.0 * $r['acerto'] / $r['conferidas'], 0) ?></small><?php else: ?><small>nenhuma ainda</small><?php endif; ?></div>
+          <div class="sit-a">
+            <a class="btn" href="<?= h(url(array('sit' => $k, 'amostra' => null, 'pg' => null))) ?>#lista">Ver</a>
+            <?php if ($k !== 'em_analise'): ?><a class="btn" href="<?= h(url(array('sit' => $k, 'amostra' => '1', 'pg' => null))) ?>#lista" title="10 conversas ao acaso, ainda não conferidas">Conferir 10</a><?php endif; ?>
+          </div>
         </div>
       <?php endforeach; ?>
     </div>
+    <div class="sit-leg">
+      <span><i style="background:var(--pri)"></i>Conta como resolvida</span><span><i style="background:#d99a2b"></i>Em parte (conta como não resolvida)</span>
+      <span><i style="background:var(--vermelho)"></i>Não resolvida</span><span><i style="background:#b4bdcb"></i>Fora da conta</span>
+    </div>
+
+    <div class="sit-rodape">
+      <div class="sit-conf">
+        <b>Conferência humana</b>
+        <?php if ($confT): ?>
+          <p><?= num($confT) ?> conversas conferidas por pessoas. A IA acertou a situação e o resultado em <b><?= pct(100.0 * $acertoT / $confT, 0) ?></b> delas.<?= $confT < 30 ? ' Com menos de 30 conferidas, ainda é cedo para confiar nesse percentual.' : '' ?></p>
+        <?php else: ?>
+          <p>Nenhuma conversa conferida ainda. Para dar segurança ao número, confira 10 ao acaso nas situações maiores (botão "Conferir 10"): abra no iTalk, leia e marque o que aconteceu de fato. A tela mostra quanto a IA acerta em cada situação.</p>
+        <?php endif; ?>
+      </div>
+      <?php if ($conc && ($simVis !== null || $simExp !== null)): ?>
+      <div class="sit-se">
+        <b>E se a régua fosse outra?</b>
+        <p>Hoje: <b><?= pct($taxa) ?></b> resolvidas de fato.</p>
+        <?php if ($visNao): ?><p>Se "recebeu a solução e visualizou" contasse como resolvida: <b><?= pct($simVis) ?></b>.</p><?php endif; ?>
+        <?php if ($expConc): ?><p>Se "explicou o problema e sumiu" ficasse fora da conta: <b><?= pct($simExp) ?></b>.</p><?php endif; ?>
+        <?php if ($taxaComParcial !== null): ?><p>Se toda resposta sem confirmação contasse como resolvida: <b><?= pct($taxaComParcial) ?></b>.</p><?php endif; ?>
+      </div>
+      <?php endif; ?>
+    </div>
   </div>
+
+  <?php
+  // ---------------- como as conversas foram encerradas (fatos)
+  $encT = 0; foreach ($ENC as $e) { $encT += (int)$e['n']; }
+  if ($encT): $maxE = 1; foreach ($ENC as $e) { $maxE = max($maxE, (int)$e['n']); } ?>
+  <div class="painel c12" id="encerramento">
+    <h3 class="cab-painel">Como as conversas foram encerradas <?= explica('encerramento') ?></h3>
+    <p class="leg">Quem encerrou e quanto tempo depois da última mensagem. "Falta de interação" é encerrar <?= $nInat ?> minutos ou mais depois da última mensagem (ajustável em Configurações).</p>
+    <div class="enc">
+      <?php foreach ($GLOBALS['ENCERRAMENTOS'] as $k => $rot): if (empty($ENC[$k]['n'])) continue; $e = $ENC[$k]; $on = $X['fech'] === $k; ?>
+        <a class="fo-l enc-l <?= $on ? 'on' : '' ?>" href="<?= h(url(array('fech' => $on ? null : $k, 'pg' => null))) ?>#lista">
+          <span><?= h($rot) ?><?php if ($e['med'] !== null && in_array($k, array('atend_rapido', 'atend_inativ', 'automacao', 'bot'), true)): ?><small class="enc-med"> · em geral <?= duracao($e['med']) ?> depois</small><?php endif; ?></span>
+          <div class="fo-b"><i style="width:<?= round(100 * $e['n'] / $maxE, 1) ?>%;background:<?= $k === 'atend_inativ' ? '#d99a2b' : '#9aa5b6' ?>"></i></div>
+          <b><?= num($e['n']) ?></b><small><?= pct(100.0 * $e['n'] / $encT, 0) ?></small>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <?php
   // ---------------- por que ficaram fora da conta (fatos objetivos, sem IA)
@@ -335,6 +433,9 @@ function taxaRes($d)
   <?php
   $ativos = array();
   if ($X['desfecho'] !== '') { list($r0) = rotDesfecho($X['desfecho']); $ativos['desfecho'] = $r0; }
+  if ($X['sit'] !== '') { $ativos['sit'] = $GLOBALS['SITUACOES'][$X['sit']][0]; }
+  if ($X['fech'] !== '') { $ativos['fech'] = $GLOBALS['ENCERRAMENTOS'][$X['fech']]; }
+  if ($X['amostra'] !== '') { $ativos['amostra'] = 'Amostra de 10 ao acaso'; }
   if ($X['msgs'] !== '') { $mm = array('0' => 'Cliente não mandou mensagem', '1' => 'Cliente mandou 1 mensagem', '2a3' => 'Cliente mandou 2 ou 3 mensagens', '4mais' => 'Cliente mandou 4 ou mais'); $ativos['msgs'] = $mm[$X['msgs']]; }
   if ($X['resp'] !== '') { $rr = array('ninguem' => 'Ninguém respondeu', 'guta' => 'Só a Guta respondeu', 'humano' => 'Atendente respondeu'); $ativos['resp'] = $rr[$X['resp']]; }
   if ($X['motivo'] !== '') { $ativos['motivo'] = rotulo('MOTIVOS_CONTATO', $X['motivo']); }
@@ -346,6 +447,12 @@ function taxaRes($d)
   <?php endif; ?>
 </div>
 
+<?php if ($X['amostra'] === '1'): ?>
+  <div class="amostra-aviso"><b>Conferência por amostra.</b> Estas são até 10 conversas escolhidas ao acaso<?= $X['sit'] !== '' ? ' em "' . h($GLOBALS['SITUACOES'][$X['sit']][0]) . '"' : '' ?>, que ninguém conferiu ainda.
+    Para cada uma: abra no iTalk, leia a conversa, escolha o que aconteceu e marque o resultado. A conferida sai da lista e o quadro de cima passa a mostrar quanto a IA acerta.
+    <?php if (!$CONVS): ?><br><b>Todas as conversas desta situação já foram conferidas.</b><?php endif; ?></div>
+<?php endif; ?>
+<?php $voltaQs = '?' . http_build_query($_GET); ?>
 <?php foreach ($CONVS as $c):
   $falhas = json_decode((string)$c['falhas'], true);
   $guta = ($c['teve_humano'] === false || $c['teve_humano'] === 'f');
@@ -368,6 +475,22 @@ function taxaRes($d)
       <?php if ($c['maior_espera_min'] !== null && (float)$c['maior_espera_min'] >= 30): ?><span>Maior espera <?= duracao($c['maior_espera_min']) ?></span><?php endif; ?>
     </div>
     <?php if ($c['resumo']): ?><p class="resumo"><?= h($c['resumo']) ?></p><?php endif; ?>
+    <?php if ($c['fatos_em']): $fat = array();
+      $sitC = isset($GLOBALS['SITUACOES'][$c['situacao']]) ? $GLOBALS['SITUACOES'][$c['situacao']][0] : '';
+      if ($c['ultimo_quem'] === 'cliente') { $fat[] = 'Última mensagem: <b>do cliente</b>'; }
+      elseif ($c['ultimo_quem'] === 'suporte') {
+        $fat[] = 'Última mensagem: <b>do suporte</b>';
+        $fat[] = $c['ultima_resp_status'] === 'read' ? '<b>Cliente visualizou</b>' : ($c['ultima_resp_status'] === 'delivered' ? 'Entregue, <b>não visualizada</b>' : 'O canal não informa se foi lida');
+      }
+      if ($c['encerrado_nome']) {
+        $inat = $c['silencio_min'] !== null && (float)$c['silencio_min'] >= minInatividade();
+        $fat[] = 'Encerrada por <b>' . h($c['encerrado_nome']) . '</b>' . ($c['silencio_min'] !== null ? ' ' . h(duracao($c['silencio_min'])) . ' depois' . ($inat ? ' (falta de interação)' : '') : '');
+      }
+      if ($c['so_cumprimento'] === true || $c['so_cumprimento'] === 't') { $fat[] = 'O cliente <b>só mandou cumprimento</b>'; } ?>
+      <div class="fatos"><?php if ($sitC): ?><span>Situação: <b><?= h($sitC) ?></b></span><?php endif; ?><?php foreach ($fat as $fx): ?><span><?= $fx ?></span><?php endforeach; ?></div>
+    <?php elseif (isset($GLOBALS['SITUACOES'][$c['situacao']]) && $c['situacao'] !== 'em_analise'): ?>
+      <div class="fatos"><span>Situação: <b><?= h($GLOBALS['SITUACOES'][$c['situacao']][0]) ?></b></span><span>Fatos das mensagens ainda sendo levantados</span></div>
+    <?php endif; ?>
     <?php if (is_array($falhas)): foreach (array_slice($falhas, 0, 2) as $f): ?>
       <div class="falha"><b><?= h(isset($GLOBALS['QA_CRITERIOS'][$f['criterio']]) ? $GLOBALS['QA_CRITERIOS'][$f['criterio']] : ucfirst((string)$f['criterio'])) ?>:</b> <?= h($f['descricao']) ?><?= !empty($f['trecho']) ? ' <i>“' . h($f['trecho']) . '”</i>' : '' ?></div>
     <?php endforeach; endif; ?>
@@ -375,9 +498,17 @@ function taxaRes($d)
       <a class="btn" href="<?= h(rtrim(conf('italk_url'), '/') . '/app/accounts/3/conversations/' . (int)$c['conversation_id']) ?>" target="_blank" rel="noopener">Abrir no iTalk</a>
       <form class="validar" method="post">
         <input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="acao" value="validar"><input type="hidden" name="id" value="<?= (int)$c['conversation_id'] ?>">
-        <span><?= $c['humano_resolvido'] ? 'Validado por ' . h(ucfirst($c['validado_por'])) . '. A IA disse "' . h(strtolower($ROT_RES[$c['resolvido_ia']])) . '". Corrigir:' : 'A IA está certa? Para você, foi:' ?></span>
-        <?php foreach (array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida') as $k => $v): ?>
-          <button class="btn <?= ($c['humano_resolvido'] ? $c['humano_resolvido'] === $k : false) ? 'on' : '' ?>" name="humano" value="<?= $k ?>"><?= $v ?></button>
+        <input type="hidden" name="volta" value="<?= h($voltaQs) ?>">
+        <span><?= $c['humano_resolvido'] ? 'Conferida por ' . h(ucfirst($c['validado_por'])) . '. Corrigir:' : 'Conferir:' ?></span>
+        <select class="campo" name="desfecho" aria-label="O que aconteceu de fato">
+          <?php $atual = $c['desfecho'] ? $c['desfecho'] : ''; ?>
+          <option value=""<?= $atual === '' || $atual === 'indefinido' ? ' selected' : '' ?>>O que aconteceu?</option>
+          <?php foreach ($GLOBALS['DESFECHOS'] as $dk => $dv): if ($dk === 'indefinido') continue; ?>
+            <option value="<?= h($dk) ?>"<?= $atual === $dk ? ' selected' : '' ?>><?= h($dv[0]) ?><?= $c['desfecho_ia'] === $dk && !$c['humano_desfecho'] ? ' (IA)' : '' ?></option>
+          <?php endforeach; ?>
+        </select>
+        <?php foreach (array('sim' => 'Resolvida', 'parcial' => 'Em parte', 'nao' => 'Não resolvida', 'incerto' => 'Fora da conta') as $k => $v): ?>
+          <button class="btn <?= ($c['humano_resolvido'] ? $c['humano_resolvido'] === $k : false) ? 'on' : '' ?>" name="humano" value="<?= $k ?>" title="Resultado: <?= $v ?><?= $c['resolvido_ia'] === $k ? ' (é o que a IA disse)' : '' ?>"><?= $v ?><?= !$c['humano_resolvido'] && $c['resolvido_ia'] === $k ? ' ·IA' : '' ?></button>
         <?php endforeach; ?>
       </form>
       <?php if ($c['humano_resolvido']): ?>
