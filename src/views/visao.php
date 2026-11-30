@@ -217,8 +217,8 @@ $lacuna = array(
     $contencao  = taxa($kg['so_guta'], $kg['conversas']);
     $contencaoA = taxa($kga['so_guta'], $kga['conversas']);
     $resGuta    = taxa($kg['resolvidas_guta'], $kg['so_guta']);
-    $realGuta   = $kq['so_guta'] ? taxa($kq['so_guta_resolvidas'], $kq['so_guta']) : null;
-    $realHum    = $kq['com_humano'] ? taxa($kq['com_humano_resolvidas'], $kq['com_humano']) : null;
+    $realGuta   = $kq['so_guta_conclusivas'] ? taxa($kq['so_guta_resolvidas'], $kq['so_guta_conclusivas']) : null;
+    $realHum    = $kq['com_humano_conclusivas'] ? taxa($kq['com_humano_resolvidas'], $kq['com_humano_conclusivas']) : null;
     $lblG = array(); $pg = array(); $ph = array();
     foreach ($sg as $r) { $lblG[] = rotuloBucket($r['b'], $F['grao']); $pg[] = $r['pct_guta'] === null ? null : (float)$r['pct_guta']; $ph[] = $r['pct_humano'] === null ? null : (float)$r['pct_humano']; }
 ?>

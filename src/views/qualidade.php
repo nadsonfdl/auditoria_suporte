@@ -3,7 +3,8 @@ $cobertura = $enc ? min(100, 100.0 * (int)$kq['auditadas'] / $enc) : null;
 $lbl = array(); $preal = array(); $pnota = array();
 foreach ($sq as $r) {
     $lbl[]   = rotuloBucket($r['b'], $F['grao']);
-    $preal[] = $r['pct_resolvido'] === null ? null : (float)$r['pct_resolvido'];
+    // período com poucas conversas concluídas (ex.: semana que acabou de começar) fica sem ponto, para não parecer queda
+    $preal[] = ($r['pct_resolvido'] === null || (int)$r['n_conc'] < 10) ? null : (float)$r['pct_resolvido'];
     $pnota[] = $r['nota'] === null ? null : (float)$r['nota'];
 }
 $critMap = array();
@@ -12,8 +13,9 @@ foreach ($crit as $c) {
 }
 $maxFalha = $falh ? (int)$falh[0]['n'] : 1;
 $maxMot   = $motc ? (int)$motc[0]['n'] : 1;
-$realGuta = $kq['so_guta'] ? taxa($kq['so_guta_resolvidas'], $kq['so_guta']) : null;
-$realHum  = $kq['com_humano'] ? taxa($kq['com_humano_resolvidas'], $kq['com_humano']) : null;
+// mesma régua do indicador principal: resolvidas ÷ conversas que a IA conseguiu concluir (sem as incertas)
+$realGuta = $kq['so_guta_conclusivas'] ? taxa($kq['so_guta_resolvidas'], $kq['so_guta_conclusivas']) : null;
+$realHum  = $kq['com_humano_conclusivas'] ? taxa($kq['com_humano_resolvidas'], $kq['com_humano_conclusivas']) : null;
 ?>
 <style>
 .faixa{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--cartao);border:1px solid var(--linha);border-radius:12px;margin-bottom:16px}
@@ -135,7 +137,7 @@ $realHum  = $kq['com_humano'] ? taxa($kq['com_humano_resolvidas'], $kq['com_huma
     <h3 class="cab-painel">Falhas mais frequentes <?= explica('falhas') ?></h3><p class="leg">Quantas vezes a IA apontou falha em cada critério</p>
     <?php if ($falh): ?>
     <div class="hbar">
-      <?php foreach ($falh as $x): $rot = isset($GLOBALS['QA_CRITERIOS'][$x['k']]) ? $GLOBALS['QA_CRITERIOS'][$x['k']] : ucfirst((string)$x['k']); ?>
+      <?php foreach ($falh as $x): $rot = isset($GLOBALS['QA_CRITERIOS'][$x['k']]) ? $GLOBALS['QA_CRITERIOS'][$x['k']] : 'Outras'; ?>
         <div class="t"><?= h($rot) ?></div><div class="b"><i style="width:<?= round(100 * $x['n'] / $maxFalha, 1) ?>%;background:var(--vermelho)"></i></div><div class="n"><?= num($x['n']) ?></div>
       <?php endforeach; ?>
     </div>

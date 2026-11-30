@@ -453,7 +453,9 @@ function kpisQa($F, $ini, $fim)
                       count(*) FILTER (WHERE NOT teve_humano) AS so_guta,
                       count(*) FILTER (WHERE NOT teve_humano AND resolvido = 'sim') AS so_guta_resolvidas,
                       count(*) FILTER (WHERE teve_humano) AS com_humano,
-                      count(*) FILTER (WHERE teve_humano AND resolvido = 'sim') AS com_humano_resolvidas
+                      count(*) FILTER (WHERE teve_humano AND resolvido = 'sim') AS com_humano_resolvidas,
+                      count(*) FILTER (WHERE NOT teve_humano AND resolvido IN ('sim','parcial','nao')) AS so_guta_conclusivas,
+                      count(*) FILTER (WHERE teve_humano AND resolvido IN ('sim','parcial','nao')) AS com_humano_conclusivas
                FROM auditoria.vw_painel_qa WHERE $w", $p);
 }
 
@@ -473,7 +475,7 @@ function serieQa($F)
     $w = where($F, $F['ini'], $F['fim'], $p);
     return q("SELECT $g::text AS b, round(avg(nota_qa), 1) AS nota,
                      round(100.0 * count(*) FILTER (WHERE resolvido = 'sim') / NULLIF(count(*) FILTER (WHERE resolvido IN ('sim','parcial','nao')), 0), 1) AS pct_resolvido,
-                     count(*) AS n
+                     count(*) AS n, count(*) FILTER (WHERE resolvido IN ('sim','parcial','nao')) AS n_conc
               FROM auditoria.vw_painel_qa WHERE $w GROUP BY 1 ORDER BY 1", $p);
 }
 
@@ -490,9 +492,26 @@ function falhasQa($F)
 {
     $p = array();
     $w = where($F, $F['ini'], $F['fim'], $p);
-    return q("SELECT f->>'criterio' AS k, count(*) AS n
+    $rows = q("SELECT f->>'criterio' AS k, count(*) AS n
               FROM auditoria.vw_painel_qa v, jsonb_array_elements(CASE WHEN jsonb_typeof(v.falhas) = 'array' THEN v.falhas ELSE '[]'::jsonb END) f
-              WHERE $w GROUP BY 1 ORDER BY 2 DESC LIMIT 8", $p);
+              WHERE $w GROUP BY 1", $p);
+    // a IA às vezes devolve nomes fora da lista (ex.: "demora_resposta"): junta no critério certo ou em "Outras"
+    $apelidos = array('demora_resposta' => 'agilidade', 'demora' => 'agilidade', 'tempo_resposta' => 'agilidade', 'empatia' => 'cordialidade',
+                      'resolucao' => 'solucao', 'resolveu' => 'solucao', 'confirmacao_encerramento' => 'confirmacao', 'clareza_explicacao' => 'clareza');
+    $soma = array();
+    foreach ($rows as $r) {
+        $k = strtolower(trim((string)$r['k']));
+        if (!isset($GLOBALS['QA_CRITERIOS'][$k])) {
+            $k = isset($apelidos[$k]) ? $apelidos[$k] : 'outras';
+        }
+        $soma[$k] = (isset($soma[$k]) ? $soma[$k] : 0) + (int)$r['n'];
+    }
+    arsort($soma);
+    $out = array();
+    foreach ($soma as $k => $n) {
+        $out[] = array('k' => $k, 'n' => $n);
+    }
+    return array_slice($out, 0, 8);
 }
 
 function motivosContatoQa($F)
