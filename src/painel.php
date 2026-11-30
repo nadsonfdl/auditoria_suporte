@@ -297,7 +297,7 @@ function opcoes()
     return array(
         'atendentes' => q("SELECT id, name FROM espelho.agents ORDER BY name"),
         'times'      => q("SELECT id, name FROM espelho.teams ORDER BY name"),
-        'caixas'     => q("SELECT id, name FROM espelho.inboxes ORDER BY name"),
+        'caixas'     => q("SELECT id, name FROM espelho.inboxes WHERE auditoria.caixa_auditada(id) ORDER BY name"),
     );
 }
 
@@ -307,7 +307,7 @@ function semanasFila()
 {
     return q("SELECT semana_ref::text AS s, count(*) AS n,
                      count(*) FILTER (WHERE status = 'pendente') AS pend
-              FROM auditoria.csat_auditoria GROUP BY 1 ORDER BY 1 DESC");
+              FROM auditoria.csat_auditoria WHERE auditoria.conversa_auditada(conversation_id) GROUP BY 1 ORDER BY 1 DESC");
 }
 
 function itensFila($semana, $status, $atendente)
@@ -418,7 +418,7 @@ function kpisPosVendas()
                       count(*) FILTER (WHERE status = 'tratado') AS tratados,
                       percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM tratado_em - enviado_em) / 3600.0)
                         FILTER (WHERE status = 'tratado' AND enviado_em IS NOT NULL) AS horas_ate_tratar
-               FROM auditoria.csat_auditoria");
+               FROM auditoria.csat_auditoria WHERE auditoria.conversa_auditada(conversation_id)");
 }
 
 // ---------------------------------------------------------------- temas recorrentes
@@ -789,11 +789,11 @@ function csvConversas($F, $X)
 /** Andamento da releitura das conversas antigas (preenche o desfecho) */
 function releituraQa()
 {
-    return q1("SELECT count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL) AS pendentes,
+    return q1("SELECT count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas < 3) AS pendentes,
                       count(*) FILTER (WHERE fatos_em IS NULL AND resolvido IS NOT NULL) AS sem_fatos,
                       count(*) FILTER (WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas >= 3) AS travadas,
                       count(*) FILTER (WHERE resolvido IS NOT NULL) AS total
-               FROM auditoria.qa_conversas");
+               FROM auditoria.qa_conversas WHERE auditoria.conversa_auditada(conversation_id)");
 }
 
 /** Precisão da IA medida pelas validações humanas */

@@ -25,7 +25,8 @@ FROM espelho.conversations c
 LEFT JOIN espelho.agents  a ON a.id = c.assignee_id
 LEFT JOIN espelho.teams   t ON t.id = c.team_id
 LEFT JOIN espelho.inboxes i ON i.id = c.inbox_id
-LEFT JOIN auditoria.vw_status_conversa s ON s.conversation_id = c.id;
+LEFT JOIN auditoria.vw_status_conversa s ON s.conversation_id = c.id
+WHERE auditoria.caixa_auditada(c.inbox_id);
 
 -- 1 linha por resposta de CSAT, já com a análise da IA quando for nota baixa
 DROP VIEW IF EXISTS auditoria.vw_painel_csat CASCADE;
@@ -41,7 +42,8 @@ SELECT s.id, s.conversation_id AS conversa, s.rating AS nota, s.feedback_message
 FROM espelho.csat s
 LEFT JOIN espelho.agents a ON a.id = s.assigned_agent_id
 LEFT JOIN espelho.conversations c ON c.id = s.conversation_id
-LEFT JOIN auditoria.csat_auditoria q ON q.csat_id = s.id;
+LEFT JOIN auditoria.csat_auditoria q ON q.csat_id = s.id
+WHERE auditoria.caixa_auditada(c.inbox_id);
 
 -- Índices que ajudam os filtros por período
 CREATE INDEX IF NOT EXISTS ix_csat_created ON espelho.csat (created_at);

@@ -74,6 +74,19 @@ CREATE TABLE IF NOT EXISTS auditoria.csat_auditoria (
 CREATE OR REPLACE FUNCTION auditoria.cfg(k text) RETURNS text LANGUAGE sql STABLE AS
 $$ SELECT valor FROM auditoria.config WHERE chave = k $$;
 
+-- Caixas de entrada que entram na auditoria (Configurações > Caixas de entrada). Vazio = todas.
+-- O espelho continua recebendo tudo: ao incluir uma caixa depois, o histórico dela aparece na hora.
+INSERT INTO auditoria.config (chave, valor) VALUES ('caixas_auditadas', '') ON CONFLICT (chave) DO NOTHING;
+CREATE OR REPLACE FUNCTION auditoria.caixa_auditada(i bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN COALESCE(btrim(auditoria.cfg('caixas_auditadas')), '') = '' THEN true
+              ELSE i = ANY (ARRAY(SELECT x::bigint FROM unnest(string_to_array(regexp_replace(auditoria.cfg('caixas_auditadas'), '[^0-9,]', '', 'g'), ',')) x WHERE x <> ''))
+         END
+$$;
+CREATE OR REPLACE FUNCTION auditoria.conversa_auditada(conv bigint) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT COALESCE((SELECT auditoria.caixa_auditada(c.inbox_id) FROM espelho.conversations c WHERE c.id = conv),
+                  COALESCE(btrim(auditoria.cfg('caixas_auditadas')), '') = '')
+$$;
+
 CREATE OR REPLACE FUNCTION auditoria.gerar_fila_csat() RETURNS int LANGUAGE sql AS $$
   WITH ins AS (
     INSERT INTO auditoria.csat_auditoria
@@ -83,6 +96,7 @@ CREATE OR REPLACE FUNCTION auditoria.gerar_fila_csat() RETURNS int LANGUAGE sql 
     FROM espelho.csat s
     WHERE s.rating <= auditoria.cfg('csat_nota_corte')::int
       AND s.created_at >= auditoria.cfg('csat_inicio')::date
+      AND auditoria.conversa_auditada(s.conversation_id)
     ON CONFLICT (csat_id) DO NOTHING
     RETURNING 1
   ) SELECT count(*)::int FROM ins;

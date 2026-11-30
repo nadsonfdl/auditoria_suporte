@@ -74,7 +74,8 @@ SELECT q.id, q.semana_ref, q.status, q.rating AS nota, q.feedback_cliente,
 FROM auditoria.csat_auditoria q
 LEFT JOIN espelho.agents   a  ON a.id  = q.atendente_id
 LEFT JOIN espelho.contacts ct ON ct.id = q.contato_id
-LEFT JOIN auditoria.temas  t  ON t.id  = q.tema_id;
+LEFT JOIN auditoria.temas  t  ON t.id  = q.tema_id
+WHERE auditoria.conversa_auditada(q.conversation_id);
 
 -- vw_painel_csat: só notas reais de clientes (exclui casos de origem IA)
 DROP VIEW IF EXISTS auditoria.vw_painel_csat CASCADE;
@@ -90,7 +91,8 @@ SELECT s.id, s.conversation_id AS conversa, s.rating AS nota, s.feedback_message
 FROM espelho.csat s
 LEFT JOIN espelho.agents a ON a.id = s.assigned_agent_id
 LEFT JOIN espelho.conversations c ON c.id = s.conversation_id
-LEFT JOIN auditoria.csat_auditoria q ON q.csat_id = s.id;
+LEFT JOIN auditoria.csat_auditoria q ON q.csat_id = s.id
+WHERE auditoria.caixa_auditada(c.inbox_id);
 
 -- vw_painel_qa depende de vw_painel_csat (recriada acima pelo CASCADE)
 CREATE OR REPLACE VIEW auditoria.vw_painel_qa AS

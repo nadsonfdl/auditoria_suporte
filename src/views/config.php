@@ -119,6 +119,13 @@ $status = array(
 .log{width:100%;border-collapse:collapse;font-size:12.5px}
 .log th{text-align:left;color:var(--tinta-3);font-weight:500;padding:0 8px 8px;border-bottom:1px solid var(--linha)}
 .log td{padding:8px;border-bottom:1px solid var(--linha-2);vertical-align:top}
+.cx-lista{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.cx-aviso{grid-column:1/-1;margin:0 0 4px;font-size:13px;color:var(--tinta-2);background:#fdf0dc;border-radius:8px;padding:9px 12px}
+.cx{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--linha);border-radius:10px;cursor:pointer;background:#fff}
+.cx:has(input:checked){border-color:var(--pri);background:var(--pri-claro)}
+.cx input{margin-top:3px;width:16px;height:16px;accent-color:var(--pri)}
+.cx-n b{display:block;font-weight:600;font-size:13.5px}
+.cx-n small{display:block;color:var(--tinta-3);font-size:12px;margin-top:2px}
 .cf-banco-st{flex:none;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;align-self:flex-start}
 .cf-banco-st.ok{color:#0a6b3c;background:#e6f4e8}.cf-banco-st.pend{color:#8a4b08;background:#fdf0dc}
 .log .ok{color:#0a6b3c;font-weight:600}.log .falha{color:var(--vermelho-2);font-weight:600}
@@ -141,7 +148,7 @@ $status = array(
 
 <div class="cf-grade">
 <nav class="cf-indice" aria-label="Seções das configurações">
-  <a href="#geral">Geral</a><a href="#metas">Metas</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
+  <a href="#geral">Geral</a><a href="#caixas">Caixas de entrada</a><a href="#metas">Metas</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
   <a href="#posvendas">Pós-vendas</a><a href="#qualidade">Auditoria por IA</a><a href="#temas">Problemas recorrentes</a>
   <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#envios">Histórico de envios</a><a href="#banco">Atualização do banco</a>
 </nav>
@@ -151,6 +158,25 @@ $status = array(
   <?= cfCampo('painel_url', 'Endereço do painel', 'Ex.: https://appiasuporte.igut.med.br/auditoria_suporte/painel.php', 'url') ?>
   <?= cfSelect('csat_nota_corte', 'Nota baixa é até', array('1' => 'Nota 1', '2' => 'Nota 2', '3' => 'Nota 3'), 'Notas até este valor entram na auditoria.') ?>
   <div class="linha-chaves"><?= cfChave('guta_ativo', 'Mostrar o indicador da Guta no Diagnóstico') ?></div>
+<?php cfFim(); ?>
+
+<?php
+$todasCaixas = trim((string)conf('caixas_auditadas')) === '';
+$CANAIS = array('Channel::Whatsapp' => 'WhatsApp', 'Channel::Api' => 'API', 'Channel::WebWidget' => 'Chat do site', 'Channel::Email' => 'E-mail',
+                'Channel::Telegram' => 'Telegram', 'Channel::FacebookPage' => 'Facebook', 'Channel::Instagram' => 'Instagram', 'Channel::Sms' => 'SMS',
+                'Channel::TwilioSms' => 'Twilio', 'Channel::Line' => 'Line');
+cfInicio('caixas', 'Caixas de entrada da auditoria', 'Só as caixas marcadas entram nos indicadores, na Qualidade, na fila de notas baixas, nos alertas e na leitura pela IA. '
+    . 'O espelho do iTalk continua recebendo todas: ao marcar uma caixa depois, o histórico dela aparece na hora.'); cfCabFim(); ?>
+  <input type="hidden" name="_l[caixas_auditadas]" value="1">
+  <div class="cx-lista">
+    <?php if ($todasCaixas): ?><p class="cx-aviso">Hoje <b>todas as caixas</b> estão na auditoria. Marque só as que devem entrar e salve.</p><?php endif; ?>
+    <?php foreach ($CAIXAS_CFG as $cx): $on = !$todasCaixas && ($cx['marcada'] === true || $cx['marcada'] === 't'); ?>
+      <label class="cx">
+        <input type="checkbox" name="caixas_auditadas[]" value="<?= (int)$cx['id'] ?>"<?= $on ? ' checked' : '' ?>>
+        <span class="cx-n"><b><?= h($cx['name']) ?></b><small><?= h(isset($CANAIS[$cx['channel_type']]) ? $CANAIS[$cx['channel_type']] : str_replace('Channel::', '', (string)$cx['channel_type'])) ?> · <?= num($cx['conversas_90d']) ?> conversas nos últimos 90 dias</small></span>
+      </label>
+    <?php endforeach; ?>
+  </div>
 <?php cfFim(); ?>
 
 <?php cfInicio('metas', 'Metas', 'Cada indicador mostra se está dentro, perto (até 5% de distância) ou fora da meta.'); cfCabFim('metas_ativo'); ?>

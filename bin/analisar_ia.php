@@ -24,7 +24,7 @@ if (!cfg('ia_api_key') || !cfg('ia_model')) {
 $lote = cfg('ia_lote') ? (int)cfg('ia_lote') : 20;
 $st = db()->prepare("SELECT id, conversation_id, rating, feedback_cliente
                      FROM auditoria.csat_auditoria
-                     WHERE ia_analisado_em IS NULL AND ia_tentativas < 3
+                     WHERE ia_analisado_em IS NULL AND ia_tentativas < 3 AND auditoria.conversa_auditada(conversation_id)
                      ORDER BY respondido_em DESC LIMIT $lote");
 $st->execute();
 $itens = $st->fetchAll();

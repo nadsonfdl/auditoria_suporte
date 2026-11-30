@@ -171,7 +171,7 @@ function processarFatos($limite = 150)
         return 0;
     }
     $ok = 0;
-    foreach (q("SELECT conversation_id AS id FROM auditoria.qa_conversas WHERE fatos_em IS NULL AND resolvido IS NOT NULL
+    foreach (q("SELECT conversation_id AS id FROM auditoria.qa_conversas WHERE fatos_em IS NULL AND resolvido IS NOT NULL AND auditoria.conversa_auditada(conversation_id)
                 ORDER BY analisado_em DESC LIMIT " . (int)$limite) as $c) {
         $id = (int)$c['id'];
         try {
@@ -271,7 +271,7 @@ function processarQualidade($limite = null)
     $dias = max(1, (int)conf('qa_dias', '30'));
     $conv = q("SELECT c.id FROM espelho.conversations c
                LEFT JOIN auditoria.qa_conversas q ON q.conversation_id = c.id
-               WHERE c.status = 'resolved' AND c.created_at >= now() - (?::int * interval '1 day')
+               WHERE c.status = 'resolved' AND c.created_at >= now() - (?::int * interval '1 day') AND auditoria.caixa_auditada(c.inbox_id)
                  AND (c.id % 100) < ? AND (q.conversation_id IS NULL OR (q.resolvido IS NULL AND q.tentativas < 3))
                ORDER BY c.last_activity_at DESC LIMIT $lote", array($dias, $pct));
     $ok = 0;
@@ -281,7 +281,7 @@ function processarQualidade($limite = null)
     $resta = $lote - count($conv);
     if ($resta > 0 && confLigado('qa_reclassificar')) {
         $velhas = q("SELECT conversation_id AS id FROM auditoria.qa_conversas
-                     WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas < 3
+                     WHERE desfecho IS NULL AND resolvido IS NOT NULL AND tentativas < 3 AND auditoria.conversa_auditada(conversation_id)
                      ORDER BY (resolvido = 'incerto') DESC, (resolvido = 'nao') DESC, analisado_em DESC LIMIT " . (int)$resta);
         foreach ($velhas as $c) {
             $ok += auditarConversa((int)$c['id'], true) ? 1 : 0;
@@ -416,7 +416,7 @@ function enviarRiscosParaFila()
              NULL, NULL, q.analisado_em
       FROM auditoria.qa_conversas q
       JOIN espelho.conversations c ON c.id = q.conversation_id
-      WHERE q.risco = 'alto'
+      WHERE q.risco = 'alto' AND auditoria.caixa_auditada(c.inbox_id)
         AND NOT EXISTS (SELECT 1 FROM espelho.csat s WHERE s.conversation_id = q.conversation_id)
         AND NOT EXISTS (SELECT 1 FROM auditoria.csat_auditoria a WHERE a.conversation_id = q.conversation_id)
         AND c.last_activity_at >= auditoria.cfg('csat_inicio')::date

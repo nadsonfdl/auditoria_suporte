@@ -77,7 +77,7 @@ function dadosSemana($ini, $fim)
     $p = array($ini, $fim);
     $mot = q("SELECT ia_categoria AS k, count(*) AS n FROM auditoria.vw_painel_csat
               WHERE dia BETWEEN ?::date AND ?::date AND ia_categoria IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 3", $p);
-    $pend = q1("SELECT count(*) AS n FROM auditoria.csat_auditoria WHERE status = 'pendente'");
+    $pend = q1("SELECT count(*) AS n FROM auditoria.csat_auditoria WHERE status = 'pendente' AND auditoria.conversa_auditada(conversation_id)");
     return array('kc' => $kc, 'ks' => $ks, 'motivos' => $mot, 'pendentes' => (int)$pend['n'], 'corte' => $corte);
 }
 
@@ -220,7 +220,7 @@ function processarTemas($forcar = false)
         require_once __DIR__ . '/ia.php';
     }
     $itens = q("SELECT id, ia_motivo, ia_resumo, respondido_em FROM auditoria.csat_auditoria
-                WHERE tema_id IS NULL AND ia_analisado_em IS NOT NULL
+                WHERE tema_id IS NULL AND ia_analisado_em IS NOT NULL AND auditoria.conversa_auditada(conversation_id)
                   AND (ia_responsavel = 'produto_sistema' OR ia_categoria = 'erro_ou_bug_sistema')
                   AND respondido_em >= now() - (?::int * interval '1 day')
                 ORDER BY respondido_em LIMIT 60", array((int)conf('temas_janela_dias', '30')));

@@ -77,6 +77,7 @@ a{color:var(--pri-2)}
 input[type=date].campo{padding-right:10px;background-image:none}
 .campo:hover{border-color:#b4bfce}
 .filtros .comp{margin-left:auto;color:var(--tinta-3);font-size:12.5px}
+.filtros .cx-aud + .comp{margin-left:14px}
 .btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;border:1px solid #d3dae5;background:#fff;font:500 13px var(--sans);color:var(--tinta);cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn:hover{border-color:#b4bfce;background:#fafbfd}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}.btn.pri:hover{background:var(--pri-2)}
@@ -327,9 +328,10 @@ body.apresentar .sair-apresentacao{display:inline-flex}
         <?php foreach ($OPC['times'] as $o): ?><option value="<?= (int)$o['id'] ?>" <?= $F['time'] === (int)$o['id'] ? 'selected' : '' ?>><?= h($o['name']) ?></option><?php endforeach; ?>
       </select>
       <select class="campo" name="caixa" onchange="this.form.submit()" aria-label="Caixa de entrada">
-        <option value="">Todas as caixas</option>
+        <option value=""><?= trim((string)conf('caixas_auditadas')) === '' ? 'Todas as caixas' : (count($OPC['caixas']) === 1 ? h($OPC['caixas'][0]['name']) : 'As ' . count($OPC['caixas']) . ' caixas auditadas') ?></option>
         <?php foreach ($OPC['caixas'] as $o): ?><option value="<?= (int)$o['id'] ?>" <?= $F['caixa'] === (int)$o['id'] ? 'selected' : '' ?>><?= h($o['name']) ?></option><?php endforeach; ?>
       </select>
+      <?php if (trim((string)conf('caixas_auditadas')) !== ''): ?><span class="comp cx-aud" title="Configurações > Caixas de entrada">Auditando: <?= h(implode(', ', array_map(function ($o) { return $o['name']; }, $OPC['caixas']))) ?></span><?php endif; ?>
       <span class="comp">Comparado a <?= date('d/m', strtotime($F['ant_ini'])) ?>–<?= date('d/m', strtotime($F['ant_fim'])) ?></span>
     <?php endif; ?>
   </form>

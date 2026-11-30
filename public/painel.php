@@ -177,7 +177,7 @@ $CHAVES_CONFIG = array(
     'resumo_ativo' => 'b', 'resumo_dia' => 'n', 'resumo_hora' => 'n', 'resumo_emails' => 't', 'resumo_whatsapp' => 'b', 'resumo_whatsapps' => 't',
     'posvendas_emails' => 't', 'posvendas_whatsapp' => 'b', 'posvendas_whatsapps' => 't',
     'temas_ativo' => 'b', 'temas_janela_dias' => 'n', 'github_repo' => 't', 'github_token' => 's',
-    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b', 'qa_reclassificar' => 'b', 'qa_min_inatividade' => 'n',
+    'qa_ativo' => 'b', 'qa_lote' => 'n', 'qa_amostra_pct' => 'n', 'qa_dias' => 'n', 'qa_para_fila' => 'b', 'qa_reclassificar' => 'b', 'caixas_auditadas' => 'l', 'qa_min_inatividade' => 'n',
     'smtp_host' => 't', 'smtp_porta' => 'n', 'smtp_seguranca' => 't', 'smtp_usuario' => 't', 'smtp_senha' => 's', 'smtp_de_email' => 't', 'smtp_de_nome' => 't',
     'wa_provedor' => 't', 'wa_italk_inbox_id' => 't', 'wa_evolution_url' => 't', 'wa_evolution_instancia' => 't', 'wa_evolution_apikey' => 's',
     'wa_zapi_instancia' => 't', 'wa_zapi_token' => 's', 'wa_zapi_client_token' => 's', 'wa_webhook_url' => 't',
@@ -280,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ---- configurações (somente administradores)
     if ($ADMIN && $acao === 'salvar_config') {
         foreach ($CHAVES_CONFIG as $k => $tipo) {
-            if (!array_key_exists($k, $_POST) && $tipo !== 'b') {
+            if (!array_key_exists($k, $_POST) && $tipo !== 'b' && $tipo !== 'l') {
                 continue;                                   // campo de outra seção do formulário
             }
             if ($tipo === 'b') {
@@ -297,6 +297,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if (isset($_POST['_limpar'][$k])) {
                     confSalvar($k, '');
+                }
+            } elseif ($tipo === 'l') {
+                // lista de IDs marcados (caixas de entrada); vem só da seção que tem o campo
+                if (isset($_POST['_l'][$k])) {
+                    $ids = array();
+                    foreach ((array)(isset($_POST[$k]) ? $_POST[$k] : array()) as $v) {
+                        if (ctype_digit((string)$v)) {
+                            $ids[] = (int)$v;
+                        }
+                    }
+                    if (!$ids) {
+                        aviso('Marque pelo menos uma caixa de entrada.', true);
+                        voltar('#caixas');
+                    }
+                    sort($ids);
+                    confSalvar($k, implode(',', array_unique($ids)));
                 }
             } elseif ($tipo === 'n') {
                 confSalvar($k, is_numeric(str_replace(',', '.', $txt($k))) ? str_replace(',', '.', $txt($k)) : '');
@@ -491,6 +507,10 @@ if ($pagina === 'conversas') {
     $kq = kpisQa($F, $F['ini'], $F['fim']);
 }
 if ($pagina === 'config') {
+    $CAIXAS_CFG = q("SELECT i.id, i.name, i.channel_type, auditoria.caixa_auditada(i.id) AS marcada,
+                            count(c.id) FILTER (WHERE c.created_at >= now() - interval '90 days') AS conversas_90d
+                     FROM espelho.inboxes i LEFT JOIN espelho.conversations c ON c.inbox_id = i.id
+                     GROUP BY 1, 2, 3 ORDER BY count(c.id) FILTER (WHERE c.created_at >= now() - interval '90 days') DESC, i.name");
     $ENVIOS = q("SELECT * FROM auditoria.envios ORDER BY id DESC LIMIT 25");
     $TEMAS_TODOS = q("SELECT * FROM auditoria.temas ORDER BY status = 'aberto' DESC, qtd DESC LIMIT 30");
     $QA_STATUS = q1("SELECT count(*) FILTER (WHERE resolvido IS NOT NULL) AS ok, count(*) FILTER (WHERE erro IS NOT NULL) AS erros, max(analisado_em) AS ultima FROM auditoria.qa_conversas");
