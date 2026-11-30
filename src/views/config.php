@@ -115,7 +115,7 @@ $status = array(
 .cf-teste .campo{width:230px;max-width:none;background-image:none}
 .provedor{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px 20px;padding:14px;border:1px dashed #d3dae5;border-radius:10px}
 .provedor[hidden]{display:none}
-.provedor .nota{grid-column:1/-1;font-size:12.5px;color:var(--tinta-2);margin:0}
+.provedor .prov-nota{grid-column:1/-1;font-size:12.5px;color:var(--tinta-2);margin:0}
 .log{width:100%;border-collapse:collapse;font-size:12.5px}
 .log th{text-align:left;color:var(--tinta-3);font-weight:500;padding:0 8px 8px;border-bottom:1px solid var(--linha)}
 .log td{padding:8px;border-bottom:1px solid var(--linha-2);vertical-align:top}
@@ -224,7 +224,7 @@ $status = array(
 <?php cfInicio('whatsapp', 'WhatsApp', 'Como as mensagens de WhatsApp são enviadas.'); cfCabFim(); ?>
   <?= cfSelect('wa_provedor', 'Provedor', array('italk' => 'Pelo próprio iTalk', 'evolution' => 'Evolution API', 'zapi' => 'Z-API', 'webhook' => 'Webhook (n8n, Make etc.)'), '', 'data-provedor') ?>
   <div class="provedor" data-p="italk">
-    <p class="nota">Usa uma caixa de WhatsApp do iTalk para mandar a mensagem. Atenção: na API oficial do WhatsApp, mensagens para quem não falou com a empresa nas últimas 24 horas exigem modelo aprovado e podem não ser entregues.</p>
+    <p class="prov-nota">Usa uma caixa de WhatsApp do iTalk para mandar a mensagem. Atenção: na API oficial do WhatsApp, mensagens para quem não falou com a empresa nas últimas 24 horas exigem modelo aprovado e podem não ser entregues.</p>
     <?= cfSelect('wa_italk_inbox_id', 'Caixa de entrada do WhatsApp', $inboxOpts) ?>
   </div>
   <div class="provedor" data-p="evolution">
@@ -238,7 +238,7 @@ $status = array(
     <?= cfSegredo('wa_zapi_client_token', 'Client-Token (segurança da conta)') ?>
   </div>
   <div class="provedor" data-p="webhook">
-    <p class="nota">O painel envia um POST com {"para": "5511999998888", "texto": "...", "tipo": "alerta"} para o endereço abaixo.</p>
+    <p class="prov-nota">O painel envia um POST com {"para": "5511999998888", "texto": "...", "tipo": "alerta"} para o endereço abaixo.</p>
     <?= cfCampo('wa_webhook_url', 'Endereço do webhook', '', 'url') ?>
   </div>
 <?php cfFim(cfTeste('testar_whatsapp', 'Enviar WhatsApp de teste', 'número com DDD')); ?>
