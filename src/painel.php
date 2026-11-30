@@ -482,7 +482,7 @@ function criteriosQa($F)
     $p = array();
     $w = where($F, $F['ini'], $F['fim'], $p);
     return q("SELECT e.key AS k, round(avg(e.value::numeric), 1) AS media, count(*) AS n
-              FROM auditoria.vw_painel_qa v, jsonb_each_text(v.criterios) e
+              FROM auditoria.vw_painel_qa v, jsonb_each_text(CASE WHEN jsonb_typeof(v.criterios) = 'object' THEN v.criterios ELSE '{}'::jsonb END) e
               WHERE $w AND e.value ~ '^[0-9.]+$' GROUP BY 1 ORDER BY 2", $p);
 }
 
@@ -491,8 +491,8 @@ function falhasQa($F)
     $p = array();
     $w = where($F, $F['ini'], $F['fim'], $p);
     return q("SELECT f->>'criterio' AS k, count(*) AS n
-              FROM auditoria.vw_painel_qa v, jsonb_array_elements(v.falhas) f
-              WHERE $w AND jsonb_typeof(v.falhas) = 'array' GROUP BY 1 ORDER BY 2 DESC LIMIT 8", $p);
+              FROM auditoria.vw_painel_qa v, jsonb_array_elements(CASE WHEN jsonb_typeof(v.falhas) = 'array' THEN v.falhas ELSE '[]'::jsonb END) f
+              WHERE $w GROUP BY 1 ORDER BY 2 DESC LIMIT 8", $p);
 }
 
 function motivosContatoQa($F)

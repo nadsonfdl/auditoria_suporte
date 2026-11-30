@@ -30,3 +30,7 @@ JOIN auditoria.vw_painel_conversas c ON c.conversa = q.conversation_id
 LEFT JOIN auditoria.qa_validacao v ON v.conversation_id = q.conversation_id
 LEFT JOIN LATERAL (SELECT nota FROM auditoria.vw_painel_csat x WHERE x.conversa = q.conversation_id ORDER BY x.respondido_em DESC LIMIT 1) s ON true
 WHERE q.resolvido IS NOT NULL;
+
+-- Conversas antigas gravaram critérios vazios como lista ([]) em vez de objeto ({}); normaliza.
+UPDATE auditoria.qa_conversas SET criterios = '{}'::jsonb WHERE criterios IS NOT NULL AND jsonb_typeof(criterios) <> 'object';
+UPDATE auditoria.qa_conversas SET falhas = '[]'::jsonb WHERE falhas IS NOT NULL AND jsonb_typeof(falhas) <> 'array';

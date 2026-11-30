@@ -214,7 +214,7 @@ function gravarQa($id, $met, $d, $erro)
         'duracao_min'          => g($met, 'duracao_min'),
         'resolvido'            => $erro ? null : normEnum(g($d, 'resolvido'), array('sim', 'parcial', 'nao', 'incerto'), 'incerto'),
         'nota_qa'              => $erro || $nota === null || !is_numeric($nota) ? null : max(0, min(100, (int)round($nota))),
-        'criterios'            => $erro ? null : j($crit),
+        'criterios'            => $erro ? null : j((object)$crit), // sempre objeto JSON ({} se vazio, nunca [])
         'falhas'               => $erro ? null : j($falhas),
         'sentimento_inicio'    => $erro ? null : normEnum(g($d, 'sentimento_inicio'), $s, 'neutro'),
         'sentimento_fim'       => $erro ? null : normEnum(g($d, 'sentimento_fim'), $s, 'neutro'),
@@ -241,7 +241,7 @@ function enviarRiscosParaFila()
       SELECT NULL, 'ia', q.conversation_id, NULL, NULL, c.assignee_id, c.contact_id,
              c.last_activity_at, date_trunc('week', c.last_activity_at AT TIME ZONE 'America/Sao_Paulo')::date,
              COALESCE((q.falhas->0->>'descricao'), q.resumo), q.categoria_falha, q.json->>'responsavel', 'alta',
-             q.resumo, (SELECT string_agg(f->>'trecho', E'\n') FROM jsonb_array_elements(q.falhas) f WHERE f->>'trecho' <> ''),
+             q.resumo, (SELECT string_agg(f->>'trecho', E'\n') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(q.falhas) = 'array' THEN q.falhas ELSE '[]'::jsonb END) f WHERE f->>'trecho' <> ''),
              NULL, NULL, q.analisado_em
       FROM auditoria.qa_conversas q
       JOIN espelho.conversations c ON c.id = q.conversation_id
