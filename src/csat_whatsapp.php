@@ -26,18 +26,25 @@ require_once __DIR__ . '/ia.php';
 // Tudo vem do painel (auditoria.config). Os padrões abaixo valem enquanto o campo estiver vazio.
 // Limites do WhatsApp: botão até 20 caracteres (até 3 opções), item de lista até 24 (até 10 opções).
 
+/** Etapas em que a pesquisa ainda espera o cliente (1ª pergunta: atendimento; 2ª: sistema/solução) */
+function csatWaEtapasAbertas()
+{
+    return array('nota', 'motivo', 'comentario', 'nota2', 'motivo2', 'comentario2');
+}
+
+function csatWaEtapasSql()
+{
+    return "('nota', 'motivo', 'comentario', 'nota2', 'motivo2', 'comentario2')";
+}
+
 function csatWaPadroes()
 {
     return array(
+        // 1ª pergunta: o atendimento (é a nota que conta para o atendente)
         'csat_wa_notas'           => "😊 Bom|5\n😐 Regular|3\n😞 Ruim|1",
         'csat_wa_motivo_ate'      => '3',
-        'csat_wa_motivos'         => "Demorou para responder\nNão resolveu\nExplicação confusa\nFui mal atendido\nErro/lentidão no sistema|sistema\nOutro motivo|outro",
-        'csat_wa_comentario'      => 'baixas',
-        'csat_wa_apos_comentario' => 'auto',
-        'csat_wa_palavras_pedido' => 'preciso, ajuda, consegue, conseguem, como faço, não consigo, nao consigo, urgente, poderia, podem, ainda está, ainda esta, continua',
-        'csat_wa_validade_horas'  => '24',
-        'csat_wa_texto_livre'     => 'ia',
-        'csat_wa_intervalo_horas' => '2',
+        'csat_wa_motivos'         => "Demorou para responder\nNão explicou/resolveu\nFui mal atendido\nOutro motivo|outro",
+        'csat_wa_comentario'      => 'nunca',
         'csat_wa_txt_obrigado'    => 'Que bom! Obrigado pela avaliação 💙',
         'csat_wa_txt_motivos'     => 'Poxa, sentimos muito. O que aconteceu nesse atendimento?',
         'csat_wa_txt_lista_botao' => 'Escolher motivo',
@@ -45,8 +52,27 @@ function csatWaPadroes()
         'csat_wa_txt_comentario'  => 'Obrigado! Se quiser, conte em uma mensagem o que aconteceu. Isso nos ajuda a melhorar.',
         'csat_wa_txt_comentario_bom' => 'Que bom! Quer deixar um comentário? É só escrever aqui.',
         'csat_wa_txt_outro'       => 'Pode contar em uma mensagem o que aconteceu?',
-        'csat_wa_txt_final'       => 'Obrigado pelo retorno! Sua avaliação vai nos ajudar a melhorar o atendimento 💙',
         'csat_wa_txt_lembrete'    => 'Só um lembrete 🙂 Como foi o seu atendimento com {agente}?',
+        // 2ª pergunta: o sistema / a solução do problema (nunca entra na nota do atendente)
+        'csat_wa_p2_ativo'        => '1',
+        'csat_wa_p2_texto'        => 'E como você avalia o sistema/solução do problema?',
+        'csat_wa_p2_notas'        => "😍 5 - Excelente|5\n🙂 4 - Bom|4\n😐 3 - Regular|3\n🙁 2 - Ruim|2\n😡 1 - Péssimo|1",
+        'csat_wa_p2_motivo_ate'   => '3',
+        'csat_wa_p2_motivos'      => "Sistema lento/com erro\nCorreção demorando\nProblema de outra área\nOutro motivo|outro",
+        'csat_wa_p2_comentario'   => 'altas',
+        'csat_wa_p2_txt_motivos'  => 'O que aconteceu com o sistema ou a solução?',
+        'csat_wa_p2_txt_lista_botao' => 'Escolher motivo',
+        'csat_wa_p2_txt_lista_nota'  => 'Avaliar',
+        'csat_wa_p2_txt_comentario'  => 'Obrigado! Se quiser, conte em uma mensagem o que aconteceu.',
+        'csat_wa_p2_txt_comentario_bom' => 'Que bom! Quer deixar um comentário sobre o sistema? É só escrever aqui.',
+        'csat_wa_p2_txt_outro'    => 'Pode contar em uma mensagem o que aconteceu?',
+        // geral
+        'csat_wa_txt_final'       => 'Obrigado pelo retorno! Sua avaliação vai nos ajudar a melhorar 💙',
+        'csat_wa_apos_comentario' => 'auto',
+        'csat_wa_palavras_pedido' => 'preciso, ajuda, consegue, conseguem, como faço, não consigo, nao consigo, urgente, poderia, podem, ainda está, ainda esta, continua',
+        'csat_wa_validade_horas'  => '24',
+        'csat_wa_texto_livre'     => 'ia',
+        'csat_wa_intervalo_horas' => '2',
     );
 }
 
@@ -58,6 +84,17 @@ function csatWaConf($chave)
     return $v !== '' ? $v : (isset($p[$chave]) ? $p[$chave] : '');
 }
 
+/** Prefixo das chaves de cada pergunta */
+function csatWaPfx($q)
+{
+    return (int)$q === 2 ? 'csat_wa_p2_' : 'csat_wa_';
+}
+
+function csatWaP2Ativa()
+{
+    return csatWaConf('csat_wa_p2_ativo') === '1';
+}
+
 function csatWaSlug($titulo, $i)
 {
     $s = str_replace(' ', '_', csatWaNormalizar($titulo));
@@ -65,11 +102,12 @@ function csatWaSlug($titulo, $i)
 }
 
 /** "Título|valor" por linha -> array(slug => titulo, rating, id) */
-function csatWaNotas()
+function csatWaNotas($q = 1)
 {
     $r = array();
     $i = 0;
-    foreach (preg_split('/\r?\n/', csatWaConf('csat_wa_notas')) as $l) {
+    $idp = (int)$q === 2 ? 'csat2_' : 'csat_';
+    foreach (preg_split('/\r?\n/', csatWaConf(csatWaPfx($q) . 'notas')) as $l) {
         $l = trim($l);
         if ($l === '') {
             continue;
@@ -79,18 +117,20 @@ function csatWaNotas()
         $t = trim($p[0]);
         $v = isset($p[1]) ? (int)trim($p[1]) : 0;
         $slug = csatWaSlug($t, $i);
-        $r[$slug] = array('titulo' => $t, 'rating' => max(1, min(5, $v ? $v : 1)), 'id' => 'csat_' . $slug);
+        $r[$slug] = array('titulo' => $t, 'rating' => max(1, min(5, $v ? $v : 1)), 'id' => $idp . $slug);
     }
     return $r;
 }
 
 /** "Título|sistema" ou "Título|outro" por linha. sistema = não conta na nota do atendente; outro = pede texto */
-function csatWaMotivos()
+function csatWaMotivos($q = 1)
 {
     $r = array();
     $i = 0;
     $p0 = csatWaPadroes();
-    foreach (preg_split('/\r?\n/', (string)conf('csat_wa_motivos', $p0['csat_wa_motivos'])) as $l) {   // vazio = sem motivo
+    $k = csatWaPfx($q) . 'motivos';
+    $idp = (int)$q === 2 ? 'csat2_m_' : 'csat_m_';
+    foreach (preg_split('/\r?\n/', (string)conf($k, $p0[$k])) as $l) {   // vazio = sem motivo
         $l = trim($l);
         if ($l === '' || $l === '-') {
             continue;
@@ -99,16 +139,21 @@ function csatWaMotivos()
         $p = array_map('trim', explode('|', $l));
         $flags = strtolower(implode(' ', array_slice($p, 1)));
         $slug = csatWaSlug($p[0], $i);
-        $r[$slug] = array('titulo' => $p[0], 'id' => 'csat_m_' . $slug,
-                          'sistema' => strpos($flags, 'sistema') !== false, 'outro' => strpos($flags, 'outro') !== false);
+        $r[$slug] = array('titulo' => $p[0], 'id' => $idp . $slug,
+                          'sistema' => (int)$q === 1 && strpos($flags, 'sistema') !== false, 'outro' => strpos($flags, 'outro') !== false);
     }
     return $r;
 }
 
-function csatWaTextos()
+/** Textos da pergunta $q (os gerais — obrigado, final, lembrete — vêm sempre da 1ª) */
+function csatWaTextos($q = 1)
 {
     $t = array();
-    foreach (array('obrigado', 'motivos', 'lista_botao', 'lista_nota', 'comentario', 'comentario_bom', 'outro', 'final', 'lembrete') as $k) {
+    $pfx = csatWaPfx($q);
+    foreach (array('motivos', 'lista_botao', 'lista_nota', 'comentario', 'comentario_bom', 'outro') as $k) {
+        $t[$k] = csatWaConf($pfx . 'txt_' . $k);
+    }
+    foreach (array('obrigado', 'final', 'lembrete') as $k) {
         $t[$k] = csatWaConf('csat_wa_txt_' . $k);
     }
     return $t;
@@ -118,34 +163,37 @@ function csatWaTextos()
 function csatWaProblemas()
 {
     $erros = array();
-    $notas = csatWaNotas();
-    if (count($notas) < 2) {
-        $erros[] = 'Cadastre ao menos 2 opções de nota.';
-    }
-    if (count($notas) > 10) {
-        $erros[] = 'No máximo 10 opções de nota.';
-    }
-    $motivos = csatWaMotivos();
-    if (count($motivos) > 10) {
-        $erros[] = 'No máximo 10 motivos.';
-    }
-    $maxN = count($notas) <= 3 ? 20 : 24;
-    foreach ($notas as $n) {
-        if (csatWaLen($n['titulo']) > $maxN) {
-            $erros[] = 'Nota "' . $n['titulo'] . '" tem ' . csatWaLen($n['titulo']) . ' caracteres (máx. ' . $maxN . ($maxN === 20 ? ' em botão' : ' em lista') . ').';
+    foreach (csatWaP2Ativa() ? array(1, 2) : array(1) as $q) {
+        $pq = $q === 2 ? '2ª pergunta: ' : '';
+        $notas = csatWaNotas($q);
+        if (count($notas) < 2) {
+            $erros[] = $pq . 'cadastre ao menos 2 opções de nota.';
         }
-    }
-    $maxM = count($motivos) <= 3 ? 20 : 24;
-    foreach ($motivos as $m) {
-        if (csatWaLen($m['titulo']) > $maxM) {
-            $erros[] = 'Motivo "' . $m['titulo'] . '" tem ' . csatWaLen($m['titulo']) . ' caracteres (máx. ' . $maxM . ').';
+        if (count($notas) > 10) {
+            $erros[] = $pq . 'no máximo 10 opções de nota.';
         }
-    }
-    if (count($motivos) > 3 && csatWaLen(csatWaConf('csat_wa_txt_lista_botao')) > 20) {
-        $erros[] = 'O texto do botão da lista de motivos passa de 20 caracteres.';
-    }
-    if (count($notas) > 3 && csatWaLen(csatWaConf('csat_wa_txt_lista_nota')) > 20) {
-        $erros[] = 'O texto do botão da lista de notas passa de 20 caracteres.';
+        $motivos = csatWaMotivos($q);
+        if (count($motivos) > 10) {
+            $erros[] = $pq . 'no máximo 10 motivos.';
+        }
+        $maxN = count($notas) <= 3 ? 20 : 24;
+        foreach ($notas as $n) {
+            if (csatWaLen($n['titulo']) > $maxN) {
+                $erros[] = $pq . 'nota "' . $n['titulo'] . '" tem ' . csatWaLen($n['titulo']) . ' caracteres (máx. ' . $maxN . ($maxN === 20 ? ' em botão' : ' em lista') . ').';
+            }
+        }
+        $maxM = count($motivos) <= 3 ? 20 : 24;
+        foreach ($motivos as $m) {
+            if (csatWaLen($m['titulo']) > $maxM) {
+                $erros[] = $pq . 'motivo "' . $m['titulo'] . '" tem ' . csatWaLen($m['titulo']) . ' caracteres (máx. ' . $maxM . ').';
+            }
+        }
+        if (count($motivos) > 3 && csatWaLen(csatWaConf(csatWaPfx($q) . 'txt_lista_botao')) > 20) {
+            $erros[] = $pq . 'o texto do botão da lista de motivos passa de 20 caracteres.';
+        }
+        if (count($notas) > 3 && csatWaLen(csatWaConf(csatWaPfx($q) . 'txt_lista_nota')) > 20) {
+            $erros[] = $pq . 'o texto do botão da lista de notas passa de 20 caracteres.';
+        }
     }
     return $erros;
 }
@@ -310,11 +358,11 @@ function csatWaNotaPorPalavras($texto)
 }
 
 /** Opção configurada com a nota mais próxima */
-function csatWaOpcaoPorNota($rating)
+function csatWaOpcaoPorNota($rating, $q = 1)
 {
     $melhor = null;
     $dif = 99;
-    foreach (csatWaNotas() as $k => $o) {
+    foreach (csatWaNotas($q) as $k => $o) {
         $d = abs($o['rating'] - $rating);
         if ($d < $dif) {
             $dif = $d;
@@ -328,7 +376,7 @@ function csatWaOpcaoPorNota($rating)
  * Interpreta o que o cliente escreveu no lugar de clicar.
  * Retorna null (não interpretar) ou array(avaliacao, opcao, motivo, pedido, origem).
  */
-function csatWaInterpretar($row, $texto, $etapa)
+function csatWaInterpretar($row, $texto, $etapa, $q = 1)
 {
     $modo = csatWaConf('csat_wa_texto_livre');           // ia | palavras | desligado
     if ($modo === 'desligado' || trim($texto) === '') {
@@ -336,7 +384,7 @@ function csatWaInterpretar($row, $texto, $etapa)
     }
     if ($modo === 'ia' && cfg('ia_api_key')) {
         try {
-            $r = csatWaInterpretarIA($row, $texto, $etapa);
+            $r = csatWaInterpretarIA($row, $texto, $etapa, $q);
             if ($r !== null) {
                 return $r;
             }
@@ -345,14 +393,14 @@ function csatWaInterpretar($row, $texto, $etapa)
         }
     }
     $nota = $etapa === 'nota' ? csatWaNotaPorPalavras($texto) : null;
-    return array('avaliacao' => $nota !== null, 'opcao' => $nota !== null ? csatWaOpcaoPorNota($nota) : null,
+    return array('avaliacao' => $nota !== null, 'opcao' => $nota !== null ? csatWaOpcaoPorNota($nota, $q) : null,
                  'motivo' => null, 'pedido' => csatWaPareceNovoPedido($texto), 'origem' => 'palavras');
 }
 
-function csatWaInterpretarIA($row, $texto, $etapa)
+function csatWaInterpretarIA($row, $texto, $etapa, $q = 1)
 {
-    $notas = csatWaNotas();
-    $motivos = csatWaMotivos();
+    $notas = csatWaNotas($q);
+    $motivos = csatWaMotivos($q);
     $lN = array();
     foreach ($notas as $k => $o) {
         $lN[] = "- $k: " . $o['titulo'] . ' (nota ' . $o['rating'] . ' de 5)';
@@ -361,10 +409,12 @@ function csatWaInterpretarIA($row, $texto, $etapa)
     foreach ($motivos as $k => $o) {
         $lM[] = "- $k: " . $o['titulo'];
     }
+    $sobre = (int)$q === 2 ? 'o SISTEMA / a solução do problema (não o atendente)' : 'o ATENDIMENTO recebido do atendente';
     $sistema = 'Você interpreta respostas de clientes a uma pesquisa de satisfação de um atendimento de suporte feita pelo WhatsApp. '
+        . 'Esta pergunta avalia ' . $sobre . '. '
         . 'O cliente deveria clicar em um botão, mas escreveu um texto. Responda SOMENTE com JSON, sem comentários: '
         . '{"avaliacao": true|false, "opcao": "<id da nota ou null>", "motivo": "<id do motivo ou null>", "pedido": true|false, "confianca": 0.0-1.0}. '
-        . 'avaliacao = o texto avalia o atendimento recebido (elogio, crítica, nota, satisfação). '
+        . 'avaliacao = o texto avalia o que a pergunta pede (elogio, crítica, nota, satisfação). '
         . 'opcao = a nota que melhor representa a avaliação, escolhida entre os ids da lista. '
         . 'motivo = só se o texto explicar o que deu errado e um motivo da lista corresponder claramente; senão null. '
         . 'pedido = o cliente traz um pedido, dúvida ou problema novo que precisa de resposta da equipe (pergunta, "preciso", "não consigo", novo assunto). '
@@ -487,12 +537,21 @@ function csatWaEnviarTexto($row, $texto)
 /** Nota interna na conversa (só a equipe vê) com o resultado da pesquisa */
 function csatWaNotaPrivada($row)
 {
-    $t = '📊 Pesquisa de satisfação: ' . ($row['rating'] !== null ? $row['nota_titulo'] . ' (' . (int)$row['rating'] . ' de 5)' : 'sem nota');
+    $t = '📊 Pesquisa de satisfação' . "\n" . 'Atendimento: ' . ($row['rating'] !== null ? $row['nota_titulo'] . ' (' . (int)$row['rating'] . ' de 5)' : 'sem nota');
     if ($row['motivo']) {
         $t .= "\nMotivo: " . $row['motivo'] . ($row['motivo_sistema'] === true || $row['motivo_sistema'] === 't' ? ' (não conta na nota do atendente)' : '');
     }
     if ($row['comentario']) {
         $t .= "\nComentário: " . $row['comentario'];
+    }
+    if ($row['rating2'] !== null || $row['comentario2']) {
+        $t .= "\nSistema/solução: " . ($row['rating2'] !== null ? $row['nota2_titulo'] . ' (' . (int)$row['rating2'] . ' de 5)' : 'sem nota');
+        if ($row['motivo2']) {
+            $t .= "\nMotivo (sistema): " . $row['motivo2'];
+        }
+        if ($row['comentario2']) {
+            $t .= "\nComentário (sistema): " . $row['comentario2'];
+        }
     }
     csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/messages',
         array('content' => $t, 'message_type' => 'outgoing', 'private' => true));
@@ -548,6 +607,11 @@ function csatWaGravarCsat($id)
     }
     $sistema  = $r['motivo_sistema'] === true || $r['motivo_sistema'] === 't';
     $feedback = trim(($r['motivo'] ? 'Motivo: ' . $r['motivo'] : '') . ($r['motivo'] && $r['comentario'] ? ' — ' : '') . (string)$r['comentario']);
+    if ($r['rating2'] !== null || $r['comentario2']) {          // 2ª pergunta: só contexto, não muda a nota do atendente
+        $s2 = 'Sistema/solução: ' . ($r['rating2'] !== null ? (int)$r['rating2'] . '/5' : 'sem nota')
+            . ($r['motivo2'] ? ' — ' . $r['motivo2'] : '') . ($r['comentario2'] ? ' — ' . $r['comentario2'] : '');
+        $feedback = trim($feedback . ($feedback !== '' ? ' | ' : '') . $s2);
+    }
     upsert('espelho.csat', array(
         'id'                => -(int)$r['id'],
         'conversation_id'   => (int)$r['conversation_id'],
@@ -621,7 +685,7 @@ function csatWaIniciar($p, $forcar = false)
             return array(false, 'sem a etiqueta ' . $etq);
         }
         $ant = csatWaLinha($conta, $conv);
-        if ($ant && in_array($ant['etapa'], array('nota', 'motivo', 'comentario'), true)) {
+        if ($ant && in_array($ant['etapa'], csatWaEtapasAbertas(), true)) {
             return array(false, 'já há uma pesquisa em andamento nesta conversa');
         }
         $int = max(0, (float)str_replace(',', '.', csatWaConf('csat_wa_intervalo_horas')));
@@ -642,13 +706,13 @@ function csatWaIniciar($p, $forcar = false)
         // pesquisa aberta desta conversa é encerrada (o histórico fica)
         db()->prepare("UPDATE auditoria.csat_whatsapp SET etapa = CASE WHEN rating IS NULL THEN 'interrompida' ELSE 'concluida' END,
                               concluida_em = COALESCE(concluida_em, now()), reresolver_ate = NULL, resolver_pendente = false
-                       WHERE conta_id = ? AND conversation_id = ? AND etapa IN ('nota', 'motivo', 'comentario')")->execute(array($conta, $conv));
+                       WHERE conta_id = ? AND conversation_id = ? AND etapa IN " . csatWaEtapasSql())->execute(array($conta, $conv));
     }
 
     $agente = trim((string)g($p, 'meta.assignee.name', ''));
     $st = db()->prepare("INSERT INTO auditoria.csat_whatsapp (conta_id, conversation_id, inbox_id, contato_id, contato_nome, telefone, agente_id, agente_nome)
                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                         ON CONFLICT (conta_id, conversation_id) WHERE etapa IN ('nota', 'motivo', 'comentario') DO NOTHING RETURNING *");
+                         ON CONFLICT (conta_id, conversation_id) WHERE etapa IN " . csatWaEtapasSql() . " DO NOTHING RETURNING *");
     $st->execute(array($conta, $conv, $inbox ? $inbox : null, g($p, 'meta.sender.id'), g($p, 'meta.sender.name'),
                        g($p, 'meta.sender.phone_number'), g($p, 'meta.assignee.id'), $agente !== '' ? $agente : null));
     $row = $st->fetch();
@@ -717,12 +781,64 @@ function csatWaFinalizar($row, $resolver, $texto = '')
     }
 }
 
-/** Pede o comentário (ou encerra, se o painel disser que não pede) */
-function csatWaPedirComentario($row, $texto)
+/** Colunas de cada pergunta na tabela auditoria.csat_whatsapp */
+function csatWaCols($q)
 {
-    csatWaAtualizar($row['id'], array('etapa' => 'comentario'));
+    if ((int)$q === 2) {
+        return array('nota' => 'nota2', 'titulo' => 'nota2_titulo', 'rating' => 'rating2', 'origem' => 'nota2_origem', 'nota_em' => 'nota2_em',
+                     'motivo' => 'motivo2', 'motivo_em' => 'motivo2_em', 'sistema' => null, 'comentario' => 'comentario2', 'comentario_em' => 'comentario2_em', 'suf' => '2');
+    }
+    return array('nota' => 'nota', 'titulo' => 'nota_titulo', 'rating' => 'rating', 'origem' => 'nota_origem', 'nota_em' => 'nota_em',
+                 'motivo' => 'motivo', 'motivo_em' => 'motivo_em', 'sistema' => 'motivo_sistema', 'comentario' => 'comentario', 'comentario_em' => 'comentario_em', 'suf' => '');
+}
+
+/** Junta texto ao comentário da pergunta $q */
+function csatWaJuntarComentarioQ($row, $texto, $q)
+{
+    $c = csatWaCols($q);
+    $atual = trim((string)$row[$c['comentario']]);
+    return mb_cortar($atual !== '' ? $atual . "\n" . $texto : $texto, 2000);
+}
+
+/** Pede comentário/texto e espera (etapa comentario ou comentario2) */
+function csatWaPedirComentario($row, $texto, $q = 1)
+{
+    $c = csatWaCols($q);
+    csatWaAtualizar($row['id'], array('etapa' => 'comentario' . $c['suf']));
     csatWaEnviarTexto($row, $texto);
     csatWaReresolver(csatWaRecarregar($row));
+}
+
+/** O modo de comentário da pergunta pede comentário para esta nota? */
+function csatWaPedeComentario($q, $baixa)
+{
+    $m = csatWaConf(csatWaPfx($q) . 'comentario');            // baixas | altas | todas | nunca
+    return $m === 'todas' || ($m === 'baixas' && $baixa) || ($m === 'altas' && !$baixa);
+}
+
+/**
+ * Terminou a pergunta $q. Depois da 1ª vem a 2ª (se ligada); depois da 2ª, o agradecimento final.
+ * $antes = texto a mandar antes da próxima pergunta (ex.: "Que bom! Obrigado…" depois de nota boa).
+ */
+function csatWaProxima($row, $q, $antes = '')
+{
+    if ((int)$q === 1 && csatWaP2Ativa()) {
+        if ($antes !== '') {
+            csatWaEnviarTexto($row, $antes);
+        }
+        csatWaAtualizar($row['id'], array('etapa' => 'nota2'));
+        $t2 = csatWaTextos(2);
+        list($ok, $erro) = csatWaEnviarOpcoes($row, csatWaTextoPergunta($row, csatWaConf('csat_wa_p2_texto')), csatWaNotas(2), $t2['lista_nota']);
+        if (!$ok) {
+            csatWaAtualizar($row['id'], array('erro' => mb_cortar($erro, 500)));
+            csatWaFinalizar(csatWaRecarregar($row), true, csatWaConf('csat_wa_txt_final'));
+            return;
+        }
+        csatWaReresolver(csatWaRecarregar($row));
+        return;
+    }
+    $txt = csatWaTextos(1);
+    csatWaFinalizar($row, true, (int)$q === 1 && $antes !== '' ? $antes : $txt['final']);
 }
 
 /** Webhook: message_created. Trata só mensagens do cliente em conversa com pesquisa aberta. */
@@ -743,88 +859,99 @@ function csatWaAoMensagem($p)
     $texto = trim((string)g($p, 'content', ''));
 
     // pesquisa já terminou: mensagem nova do cliente é pedido de verdade. A conversa fica aberta.
-    if (!in_array($row['etapa'], array('nota', 'motivo', 'comentario'), true)) {
+    if (!in_array($row['etapa'], csatWaEtapasAbertas(), true)) {
         if ($row['reresolver_ate'] !== null) {
             csatWaAtualizar($row['id'], array('reresolver_ate' => null, 'resolver_pendente' => false));
         }
         return;
     }
-    $txt = csatWaTextos();
-    $modoComentario = csatWaConf('csat_wa_comentario');      // baixas | todas | nunca
+    $q = substr($row['etapa'], -1) === '2' ? 2 : 1;
+    $etapa = rtrim($row['etapa'], '2');                     // nota | motivo | comentario
+    $c = csatWaCols($q);
+    $txt = csatWaTextos($q);
+    $notas = csatWaNotas($q);
+    $motivos = csatWaMotivos($q);
+    $ate = (int)csatWaConf(csatWaPfx($q) . 'motivo_ate');
 
-    if ($row['etapa'] === 'nota') {
-        $notas = csatWaNotas();
-        $motivos = csatWaMotivos();
+    if ($etapa === 'nota') {
         $k = csatWaCasar($texto, $notas);
+        $i = null;
         if ($k === null) {
             // escreveu em vez de clicar: se for avaliação ("foi excelente"), vira nota
-            $i = csatWaInterpretar($row, $texto, 'nota');
+            $i = csatWaInterpretar($row, $texto, 'nota', $q);
             if (!$i || !$i['avaliacao']) {
-                // não é avaliação: é atendimento. A pesquisa para e a conversa segue aberta com a equipe.
-                csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
-                csatWaEtiquetar($row, false);
+                if ($q === 1) {
+                    // não é avaliação: é atendimento. A pesquisa para e a conversa segue aberta com a equipe.
+                    csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
+                    csatWaEtiquetar($row, false);
+                    return;
+                }
+                if ($texto === '') {
+                    return;
+                }
+                // 2ª pergunta: o texto vira comentário sobre o sistema; se for pedido, fica com a equipe
+                csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, 2), $c['comentario_em'] => 'now()'));
+                csatWaGravarCsat($row['id']);
+                csatWaFinalizar(csatWaRecarregar($row), !($i && $i['pedido']), ($i && $i['pedido']) ? '' : $txt['final']);
                 return;
             }
             $k = $i['opcao'];
-            $rating = $notas[$k]['rating'];
-            $campos = array('nota' => $k, 'nota_titulo' => $notas[$k]['titulo'], 'rating' => $rating, 'nota_em' => 'now()',
-                            'nota_origem' => 'texto_' . $i['origem'], 'comentario' => mb_cortar($texto, 2000), 'comentario_em' => 'now()');
-            if ($i['motivo']) {
-                $campos += array('motivo' => $motivos[$i['motivo']]['titulo'], 'motivo_sistema' => $motivos[$i['motivo']]['sistema'], 'motivo_em' => 'now()');
-            }
-            csatWaAtualizar($row['id'], $campos);
-            csatWaGravarCsat($row['id']);
-            $row = csatWaRecarregar($row);
-            $txt = csatWaTextos();
-            $baixa = $rating <= (int)csatWaConf('csat_wa_motivo_ate');
-            if ($i['pedido']) {
-                csatWaFinalizar($row, false);                // avaliou e pediu algo: a equipe responde
-            } elseif ($baixa && $motivos && !$i['motivo']) {
-                csatWaAtualizar($row['id'], array('etapa' => 'motivo'));
-                csatWaEnviarOpcoes($row, $txt['motivos'], $motivos, $txt['lista_botao']);
-                csatWaReresolver(csatWaRecarregar($row));
-            } else {
-                csatWaFinalizar($row, true, $baixa ? $txt['final'] : $txt['obrigado']);
-            }
-            return;
         }
         $rating = $notas[$k]['rating'];
-        csatWaAtualizar($row['id'], array('nota' => $k, 'nota_titulo' => $notas[$k]['titulo'], 'rating' => $rating, 'nota_em' => 'now()', 'nota_origem' => 'botao'));
+        $campos = array($c['nota'] => $k, $c['titulo'] => $notas[$k]['titulo'], $c['rating'] => $rating, $c['nota_em'] => 'now()',
+                        $c['origem'] => $i ? 'texto_' . $i['origem'] : 'botao');
+        if ($i) {
+            $campos[$c['comentario']] = csatWaJuntarComentarioQ($row, $texto, $q);
+            $campos[$c['comentario_em']] = 'now()';
+            if ($i['motivo']) {
+                $campos[$c['motivo']] = $motivos[$i['motivo']]['titulo'];
+                $campos[$c['motivo_em']] = 'now()';
+                if ($c['sistema']) {
+                    $campos[$c['sistema']] = $motivos[$i['motivo']]['sistema'];
+                }
+            }
+        }
+        csatWaAtualizar($row['id'], $campos);
         csatWaGravarCsat($row['id']);
         $row = csatWaRecarregar($row);
-        $baixa = $rating <= (int)csatWaConf('csat_wa_motivo_ate');
-        if ($baixa && $motivos) {
-            csatWaAtualizar($row['id'], array('etapa' => 'motivo'));
+        $baixa = $rating <= $ate;
+        if ($i && $i['pedido']) {
+            csatWaFinalizar($row, false);                    // avaliou e pediu algo: a equipe responde
+        } elseif ($baixa && $motivos && !($i && $i['motivo'])) {
+            csatWaAtualizar($row['id'], array('etapa' => 'motivo' . $c['suf']));
             list($ok, $erro) = csatWaEnviarOpcoes($row, $txt['motivos'], $motivos, $txt['lista_botao']);
             if (!$ok) {
                 csatWaAtualizar($row['id'], array('erro' => mb_cortar($erro, 500)));
-                csatWaFinalizar($row, true);
+                csatWaProxima(csatWaRecarregar($row), $q);
                 return;
             }
             csatWaReresolver(csatWaRecarregar($row));
-        } elseif ($modoComentario === 'todas' || ($baixa && $modoComentario === 'baixas')) {
-            csatWaPedirComentario($row, $baixa ? $txt['comentario'] : $txt['comentario_bom']);
+        } elseif (!$i && csatWaPedeComentario($q, $baixa)) {
+            csatWaPedirComentario($row, $baixa ? $txt['comentario'] : $txt['comentario_bom'], $q);
         } else {
-            csatWaFinalizar($row, true, $baixa ? $txt['final'] : $txt['obrigado']);
+            csatWaProxima($row, $q, $baixa ? '' : $txt['obrigado']);
         }
         return;
     }
 
-    if ($row['etapa'] === 'motivo') {
-        $mot = csatWaMotivos();
-        $k = csatWaCasar($texto, $mot);
+    if ($etapa === 'motivo') {
+        $k = csatWaCasar($texto, $motivos);
         if ($k === null) {
             if ($texto === '') {
-                return;                                  // anexo/figurinha: espera a escolha
+                return;                                      // anexo/figurinha: espera a escolha
             }
             // escreveu em vez de escolher: a IA tenta achar o motivo no texto
-            $i = csatWaInterpretar($row, $texto, 'motivo');
-            $campos = array('comentario' => csatWaJuntarComentario($row, $texto), 'comentario_em' => 'now()');
+            $i = csatWaInterpretar($row, $texto, 'motivo', $q);
+            $campos = array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, $q), $c['comentario_em'] => 'now()');
             if ($i && $i['motivo'] && !$i['pedido']) {
-                $campos += array('motivo' => $mot[$i['motivo']]['titulo'], 'motivo_sistema' => $mot[$i['motivo']]['sistema'], 'motivo_em' => 'now()');
+                $campos[$c['motivo']] = $motivos[$i['motivo']]['titulo'];
+                $campos[$c['motivo_em']] = 'now()';
+                if ($c['sistema']) {
+                    $campos[$c['sistema']] = $motivos[$i['motivo']]['sistema'];
+                }
                 csatWaAtualizar($row['id'], $campos);
                 csatWaGravarCsat($row['id']);
-                csatWaFinalizar(csatWaRecarregar($row), true, csatWaConf('csat_wa_txt_final'));
+                csatWaProxima(csatWaRecarregar($row), $q);
                 return;
             }
             // sem motivo claro ou com pedido: vira comentário e a conversa fica aberta para a equipe ver
@@ -833,48 +960,62 @@ function csatWaAoMensagem($p)
             csatWaFinalizar(csatWaRecarregar($row), false);
             return;
         }
-        csatWaAtualizar($row['id'], array('motivo' => $mot[$k]['titulo'], 'motivo_sistema' => $mot[$k]['sistema'], 'motivo_em' => 'now()'));
+        $campos = array($c['motivo'] => $motivos[$k]['titulo'], $c['motivo_em'] => 'now()');
+        if ($c['sistema']) {
+            $campos[$c['sistema']] = $motivos[$k]['sistema'];
+        }
+        csatWaAtualizar($row['id'], $campos);
         csatWaGravarCsat($row['id']);
         $row = csatWaRecarregar($row);
-        if ($mot[$k]['outro']) {
-            csatWaPedirComentario($row, $txt['outro']);
-        } elseif ($modoComentario !== 'nunca') {
-            csatWaPedirComentario($row, $txt['comentario']);
+        if ($motivos[$k]['outro']) {
+            csatWaPedirComentario($row, $txt['outro'], $q);
+        } elseif (csatWaPedeComentario($q, true)) {
+            csatWaPedirComentario($row, $txt['comentario'], $q);
         } else {
-            csatWaFinalizar($row, true, $txt['final']);
+            csatWaProxima($row, $q);
         }
         return;
     }
 
-    // etapa comentario
+    // etapa comentario / comentario2
     if ($texto === '') {
         return;
     }
     // escolheu outro motivo na lista (que ainda está na tela): soma o motivo e continua esperando o comentário
-    $mot = csatWaMotivos();
-    $km = csatWaCasar($texto, $mot);
+    $km = $motivos ? csatWaCasar($texto, $motivos) : null;
     if ($km !== null) {
-        $ja = array_filter(array_map('trim', explode(';', (string)$row['motivo'])));
-        if (!in_array($mot[$km]['titulo'], $ja, true)) {
-            $ja[] = $mot[$km]['titulo'];
+        $ja = array_filter(array_map('trim', explode(';', (string)$row[$c['motivo']])));
+        if (!in_array($motivos[$km]['titulo'], $ja, true)) {
+            $ja[] = $motivos[$km]['titulo'];
         }
-        $sist = ($row['motivo_sistema'] === true || $row['motivo_sistema'] === 't') || $mot[$km]['sistema'];
-        csatWaAtualizar($row['id'], array('motivo' => implode('; ', $ja), 'motivo_sistema' => $sist));
+        $campos = array($c['motivo'] => implode('; ', $ja));
+        if ($c['sistema']) {
+            $campos[$c['sistema']] = ($row[$c['sistema']] === true || $row[$c['sistema']] === 't') || $motivos[$km]['sistema'];
+        }
+        csatWaAtualizar($row['id'], $campos);
         csatWaGravarCsat($row['id']);
         csatWaReresolver(csatWaRecarregar($row));
         return;
     }
-    csatWaAtualizar($row['id'], array('comentario' => csatWaJuntarComentario($row, $texto), 'comentario_em' => 'now()'));
+    csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, $q), $c['comentario_em'] => 'now()'));
     csatWaGravarCsat($row['id']);
-    // depois do comentário: resolver de novo, deixar aberta, ou (auto) deixar aberta só se parecer pedido novo
-    $apos = csatWaConf('csat_wa_apos_comentario');
+    $row = csatWaRecarregar($row);
+    // comentário com cara de pedido novo: a pesquisa para e a conversa fica com a equipe
+    $apos = csatWaConf('csat_wa_apos_comentario');          // auto | resolver | aberta
     $novoPedido = false;
     if ($apos === 'auto') {
-        $i = csatWaConf('csat_wa_texto_livre') === 'ia' ? csatWaInterpretar($row, $texto, 'comentario') : null;
+        $i = csatWaConf('csat_wa_texto_livre') === 'ia' ? csatWaInterpretar($row, $texto, 'comentario', $q) : null;
         $novoPedido = $i ? $i['pedido'] : csatWaPareceNovoPedido($texto);
     }
-    $resolver = $apos === 'resolver' || ($apos === 'auto' && !$novoPedido);
-    csatWaFinalizar(csatWaRecarregar($row), $resolver, $txt['final']);
+    if ($novoPedido) {
+        csatWaFinalizar($row, false, $txt['final']);
+        return;
+    }
+    if ($q === 1 && csatWaP2Ativa()) {
+        csatWaProxima($row, 1);
+        return;
+    }
+    csatWaFinalizar($row, $apos !== 'aberta', $txt['final']);
 }
 
 // ---------------------------------------------------------------- agendador (a cada 5 min)
@@ -909,15 +1050,18 @@ function processarCsatWhatsapp()
         }
     }
 
-    // prazos: sem nota na validade; sem motivo na validade; comentário que não veio no tempo
+    // prazos: sem nota na validade; 2ª pergunta ou motivo sem resposta na validade; comentário que não veio no tempo
     $min = max(5, (int)conf('csat_wa_comentario_min', '30'));
     foreach (q("SELECT * FROM auditoria.csat_whatsapp
-                WHERE (etapa = 'nota'       AND enviado_em < now() - (? || ' hours')::interval)
-                   OR (etapa = 'motivo'     AND nota_em    < now() - (? || ' hours')::interval)
-                   OR (etapa = 'comentario' AND COALESCE(motivo_em, nota_em) < now() - (? || ' minutes')::interval)
+                WHERE (etapa = 'nota' AND enviado_em < now() - (? || ' hours')::interval)
+                   OR (etapa IN ('motivo', 'nota2', 'motivo2') AND COALESCE(ultima_interacao_em, nota_em, enviado_em) < now() - (? || ' hours')::interval)
+                   OR (etapa IN ('comentario', 'comentario2') AND COALESCE(ultima_interacao_em, motivo_em, nota_em) < now() - (? || ' minutes')::interval)
                 ORDER BY id LIMIT 200", array($val, $val, $min)) as $r) {
         csatWaAtualizar($r['id'], $r['etapa'] === 'nota' ? array('etapa' => 'sem_resposta')
                                                         : array('etapa' => 'concluida', 'concluida_em' => 'now()'));
+        if ($r['etapa'] !== 'nota') {
+            csatWaNotaPrivada(csatWaRecarregar($r));
+        }
         csatWaEtiquetar($r, false);
         $n['encerradas']++;
     }

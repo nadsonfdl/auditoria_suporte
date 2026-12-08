@@ -165,15 +165,23 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql` e `sql/11_csat_whatsapp_por_atendimento.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql` e `sql/12_csat_whatsapp_segunda_pergunta.sql`.
 
-Padrão (tudo editável no painel, com prévia e validação dos limites do WhatsApp):
+Padrão (modelo da supervisora; tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
-Conversa resolvida -> "Olá, {nome}! Seu atendimento com {agente} foi concluído. Como foi esse atendimento?"
-                      [😊 Bom] [😐 Regular] [😞 Ruim]
-  nota > "pedir motivo até" -> agradecimento (ou pedido de comentário, se "em todas as notas")
-  nota baixa                -> lista de motivos -> pedido de comentário
+1ª pergunta (atendimento — conta na nota do atendente)
+  "Olá, {nome}! Seu atendimento com {agente} foi concluído. Como foi esse atendimento?"
+  [😊 Bom] [😐 Regular] [😞 Ruim]
+  Bom            -> "Que bom! Obrigado pela avaliação 💙"
+  Regular / Ruim -> Demorou para responder · Não explicou/resolveu · Fui mal atendido · Outro motivo (escreve)
+2ª pergunta (sistema / solução — nunca entra na nota do atendente), para todos
+  "E como você avalia o sistema/solução do problema?"  lista 5 - Excelente … 1 - Péssimo
+  1 a 3 -> Sistema lento/com erro · Correção demorando · Problema de outra área · Outro motivo (escreve)
+  4 e 5 -> pede comentário
+-> "Obrigado pelo retorno! Sua avaliação vai nos ajudar a melhorar 💙"
 ```
+A 2ª pergunta pode ser desligada. Cada pergunta tem opções, "pedir motivo até", motivos, quando pedir comentário
+(nunca | notas baixas | notas boas | todas) e textos próprios.
 - **Opções de nota**: uma por linha, `Texto|nota 1–5`. Até 3 = botões (20 caracteres); 4 a 10 = lista (24).
 - **Motivos**: um por linha; `|sistema` não conta na nota do atendente, `|outro` pede para o cliente escrever. Vazio = sem motivo.
 - **Comentário**: só nas notas baixas, em todas, ou nunca.
@@ -219,7 +227,8 @@ Só a conta da auditoria aparece; a conta de teste nunca entra.
 - **Como os clientes avaliaram** (cada opção) e **O que o cliente apontou** (motivos, com os de sistema em destaque).
 - **Respostas por dia/semana** e **O que aconteceu com as pesquisas** (respondidas, depois do lembrete, sem resposta,
   mudaram de assunto, em andamento, erro).
-- **Por atendente**: enviadas, respondidas, taxa, satisfeitos, média, notas baixas sem contar sistema, motivo mais citado.
+- **Sistema e solução** (2ª pergunta): média, % satisfeitos, distribuição e motivos ("o que travou no sistema").
+- **Por atendente**: enviadas, respondidas, taxa, satisfeitos, média, notas baixas sem contar sistema, motivo mais citado e, só como contexto, a média do sistema.
 - **O que os clientes disseram**: cada resposta com motivo/comentário e link para o iTalk; filtros "só notas baixas" e
   "só com comentário"; planilha com todas as respostas (`?p=pesquisa&csv=1`).
 - No **Diagnóstico**, o bloco "O que os clientes responderam" resume a pesquisa e leva para a tela.

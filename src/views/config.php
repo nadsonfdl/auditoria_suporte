@@ -296,26 +296,41 @@ cfCabFim('csat_wa_ativo'); ?>
     <?= cfCampo('csat_wa_uazapi_url', 'Server URL da uazapi', 'Ex.: https://suaempresa.uazapi.com', 'url') ?>
     <?= cfSegredo('csat_wa_uazapi_token', 'Token da instância') ?>
   </div>
-  <h4 class="sub-cf">Perguntas</h4>
+  <h4 class="sub-cf">1ª pergunta — atendimento (conta na nota do atendente)</h4>
   <?= cfTexto('csat_wa_texto', 'Pergunta inicial', 'Use {nome} (primeiro nome do cliente) e {agente} (nome do atendente).') ?>
   <?= cfTexto('csat_wa_notas', 'Opções de nota', 'Uma por linha: <code>Texto do botão|nota de 1 a 5</code>. Até 3 opções viram botões (até 20 caracteres cada); de 4 a 10 viram lista (até 24).', 4) ?>
   <?= cfCampo('csat_wa_motivo_ate', 'Pedir o motivo quando a nota for até', 'Com 😊 5 · 😐 3 · 😞 1, o valor 3 pede motivo para Regular e Ruim.', 'number', 'min="1" max="5"') ?>
   <?= cfTexto('csat_wa_motivos', 'Motivos', 'Um por linha (até 10, até 24 caracteres). Marque <code>|sistema</code> para não contar na nota do atendente e <code>|outro</code> para pedir que o cliente escreva. Deixe vazio para não perguntar o motivo.', 6) ?>
-  <?= cfSelect('csat_wa_comentario', 'Pedir comentário', array('baixas' => 'Só nas notas baixas (depois do motivo)', 'todas' => 'Em todas as notas', 'nunca' => 'Nunca (só no motivo "outro")')) ?>
+  <?= cfSelect('csat_wa_comentario', 'Pedir comentário', array('nunca' => 'Nunca (só no motivo "outro")', 'baixas' => 'Só nas notas baixas (depois do motivo)', 'altas' => 'Só nas notas boas', 'todas' => 'Em todas as notas')) ?>
+  <h4 class="sub-cf">2ª pergunta — sistema / solução (não conta para o atendente)</h4>
+  <div class="linha-chaves"><?= cfChave('csat_wa_p2_ativo', 'Fazer a 2ª pergunta depois da 1ª, para todos') ?></div>
+  <?= cfTexto('csat_wa_p2_texto', 'Pergunta', 'Aceita {nome} e {agente}.') ?>
+  <?= cfTexto('csat_wa_p2_notas', 'Opções de nota', 'Uma por linha: <code>Texto|nota de 1 a 5</code>. Com 5 opções vira lista (até 24 caracteres cada).', 5) ?>
+  <?= cfCampo('csat_wa_p2_motivo_ate', 'Pedir o motivo quando a nota for até', 'Ex.: 3 = notas 1, 2 e 3 abrem a lista de motivos.', 'number', 'min="1" max="5"') ?>
+  <?= cfTexto('csat_wa_p2_motivos', 'Motivos', 'Um por linha (até 24 caracteres). <code>|outro</code> pede para o cliente escrever. Vazio = sem motivo.', 5) ?>
+  <?= cfSelect('csat_wa_p2_comentario', 'Pedir comentário', array('altas' => 'Só nas notas boas (acima do motivo)', 'baixas' => 'Só nas notas baixas (depois do motivo)', 'todas' => 'Em todas as notas', 'nunca' => 'Nunca (só no motivo "outro")')) ?>
+  <?= cfTexto('csat_wa_p2_txt_motivos', 'Pergunta do motivo') ?>
+  <?= cfCampo('csat_wa_p2_txt_lista_nota', 'Botão que abre a lista de notas', 'Até 20 caracteres.') ?>
+  <?= cfCampo('csat_wa_p2_txt_lista_botao', 'Botão que abre a lista de motivos', 'Até 20 caracteres.') ?>
+  <?= cfTexto('csat_wa_p2_txt_comentario_bom', 'Pedido de comentário (nota boa)') ?>
+  <?= cfTexto('csat_wa_p2_txt_comentario', 'Pedido de comentário (nota baixa)') ?>
+  <?= cfTexto('csat_wa_p2_txt_outro', 'Pedido de texto (motivo "outro")') ?>
+
+  <h4 class="sub-cf">Respostas escritas e conversa</h4>
   <?= cfSelect('csat_wa_texto_livre', 'Se o cliente escrever em vez de clicar', array('ia' => 'IA interpreta ("foi excelente" vira nota)', 'palavras' => 'Palavras-chave (sem IA)', 'desligado' => 'Não interpreta: a pesquisa para e a mensagem fica com a equipe'),
       'Com IA: entende a nota, o motivo e se há um pedido novo. Usa a chave de IA do config.php' . (cfg('ia_api_key') ? '' : ' <b>(não configurada: vai usar palavras-chave)</b>') . '. Na dúvida, trata como atendimento.') ?>
   <?= cfSelect('csat_wa_apos_comentario', 'Depois do comentário, a conversa', array('auto' => 'Resolve, mas fica aberta se parecer pedido novo', 'resolver' => 'Sempre resolve de novo', 'aberta' => 'Sempre fica aberta com a equipe')) ?>
   <?= cfTexto('csat_wa_palavras_pedido', 'Palavras que indicam pedido novo', 'Para a opção automática: comentário com "?" ou com uma destas palavras deixa a conversa aberta. Separe por vírgula.') ?>
 
   <h4 class="sub-cf">Mensagens</h4>
-  <?= cfTexto('csat_wa_txt_obrigado', 'Agradecimento (nota boa)') ?>
+  <?= cfTexto('csat_wa_txt_obrigado', 'Agradecimento (nota boa no atendimento)', 'Com a 2ª pergunta ligada, vai antes dela.') ?>
   <?= cfTexto('csat_wa_txt_motivos', 'Pergunta do motivo') ?>
   <?= cfCampo('csat_wa_txt_lista_botao', 'Botão que abre a lista de motivos', 'Até 20 caracteres. Na API oficial o Chatwoot usa o texto padrão dele.') ?>
   <?= cfCampo('csat_wa_txt_lista_nota', 'Botão que abre a lista de notas', 'Só quando houver 4 ou mais opções de nota. Até 20 caracteres.') ?>
   <?= cfTexto('csat_wa_txt_comentario', 'Pedido de comentário (nota baixa)') ?>
   <?= cfTexto('csat_wa_txt_comentario_bom', 'Pedido de comentário (nota boa)', 'Só quando "Pedir comentário" = em todas as notas.') ?>
   <?= cfTexto('csat_wa_txt_outro', 'Pedido de texto (motivo "outro")') ?>
-  <?= cfTexto('csat_wa_txt_final', 'Agradecimento final') ?>
+  <?= cfTexto('csat_wa_txt_final', 'Agradecimento final', 'Fecha a pesquisa (depois da 2ª pergunta, quando ligada).') ?>
   <?= cfTexto('csat_wa_txt_lembrete', 'Lembrete', 'Aceita {nome} e {agente}. Reenvia os mesmos botões.') ?>
 
   <h4 class="sub-cf">Prazos e conversa</h4>
@@ -332,27 +347,37 @@ cfCabFim('csat_wa_ativo'); ?>
   <?php endif; ?>
   <div class="prov-nota" style="grid-column:1/-1">
     <b>Prévia</b><br>
-    <?php $pvNotas = csatWaNotas(); $pvMot = csatWaMotivos(); $pvTxt = csatWaTextos(); $pvAte = (int)csatWaConf('csat_wa_motivo_ate'); ?>
+    <?php $pvNotas = csatWaNotas(); $pvMot = csatWaMotivos(); $pvTxt = csatWaTextos(); $pvAte = (int)csatWaConf('csat_wa_motivo_ate');
+          $pvFmt = function ($ms) { return implode(' · ', array_map(function ($m) { return $m['titulo'] . ($m['sistema'] ? ' [sistema]' : '') . ($m['outro'] ? ' [escreve]' : ''); }, $ms)); }; ?>
     1. <?= h(csatWaTextoPergunta(array('contato_nome' => 'Maria Souza', 'agente_nome' => 'Ana Paula'), conf('csat_wa_texto'))) ?>
        <br>&nbsp;&nbsp;&nbsp;<?php foreach ($pvNotas as $n) { echo '<span class="pill">' . h($n['titulo']) . ' · ' . (int)$n['rating'] . '</span> '; } ?>
        <?= count($pvNotas) <= 3 ? '(botões)' : '(lista)' ?>
-    <br>2. Nota até <?= $pvAte ?>: <?= $pvMot ? h($pvTxt['motivos']) . ' → ' . h(implode(' · ', array_map(function ($m) { return $m['titulo'] . ($m['sistema'] ? ' [sistema]' : '') . ($m['outro'] ? ' [escreve]' : ''); }, $pvMot))) : 'sem pergunta de motivo' ?>
-    <br>3. Nota acima de <?= $pvAte ?>: <?= csatWaConf('csat_wa_comentario') === 'todas' ? h($pvTxt['comentario_bom']) : h($pvTxt['obrigado']) ?>
+    <br>&nbsp;&nbsp;&nbsp;Nota até <?= $pvAte ?>: <?= $pvMot ? h($pvTxt['motivos']) . ' → ' . h($pvFmt($pvMot)) : 'sem motivo' ?>
+    <br>&nbsp;&nbsp;&nbsp;Nota acima de <?= $pvAte ?>: <?= h($pvTxt['obrigado']) ?>
+    <?php if (csatWaP2Ativa()): $pvN2 = csatWaNotas(2); $pvM2 = csatWaMotivos(2); $pvT2 = csatWaTextos(2); $pvA2 = (int)csatWaConf('csat_wa_p2_motivo_ate'); ?>
+    <br>2. <?= h(csatWaConf('csat_wa_p2_texto')) ?>
+       <br>&nbsp;&nbsp;&nbsp;<?php foreach ($pvN2 as $n) { echo '<span class="pill">' . h($n['titulo']) . '</span> '; } ?> <?= count($pvN2) <= 3 ? '(botões)' : '(lista)' ?>
+    <br>&nbsp;&nbsp;&nbsp;Nota até <?= $pvA2 ?>: <?= $pvM2 ? h($pvT2['motivos']) . ' → ' . h($pvFmt($pvM2)) : 'sem motivo' ?>
+    <br>&nbsp;&nbsp;&nbsp;Nota acima de <?= $pvA2 ?>: <?= csatWaPedeComentario(2, false) ? h($pvT2['comentario_bom']) : 'segue para o fim' ?>
+    <?php endif; ?>
+    <br><?= csatWaP2Ativa() ? '3' : '2' ?>. <?= h($pvTxt['final']) ?>
   </div>
 <?php cfFim(cfTeste('testar_csat_wa', 'Enviar pesquisa agora', 'nº da conversa')); ?>
 <?php $cr = $CSAT_WA['resumo']; if ($cr || $CSAT_WA['ultimas']): ?>
   <div class="painel" style="margin:-8px 0 16px;overflow-x:auto">
     <?php if ($cr): ?><p class="leg" style="margin:0 0 10px">Conta <?= (int)$cwConta ?>: <?= num($cr['enviadas']) ?> enviadas, <?= num($cr['respondidas']) ?> respondidas (<?= h($cr['taxa_resposta_pct'] !== null ? str_replace('.', ',', $cr['taxa_resposta_pct']) . '%' : '—') ?>)
       · notas 4–5: <?= num($cr['bom']) ?> · nota 3: <?= num($cr['regular']) ?> · notas 1–2: <?= num($cr['ruim']) ?> · <?= num($cr['com_comentario']) ?> com comentário<?= $cr['erros'] ? ' · <span style="color:var(--vermelho-2)">' . num($cr['erros']) . ' com erro</span>' : '' ?></p><?php endif; ?>
-    <table class="log"><thead><tr><th>Enviada</th><th>Conversa</th><th>Cliente</th><th>Atendente</th><th>Etapa</th><th>Nota</th><th>Motivo / comentário</th></tr></thead><tbody>
-    <?php $ETAPAS = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário', 'concluida' => 'concluída',
+    <table class="log"><thead><tr><th>Enviada</th><th>Conversa</th><th>Cliente</th><th>Atendente</th><th>Etapa</th><th>Nota</th><th>Motivo / comentário</th><th>Sistema</th></tr></thead><tbody>
+    <?php $ETAPAS = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário',
+                          'nota2' => 'aguardando nota do sistema', 'motivo2' => 'aguardando motivo do sistema', 'comentario2' => 'aguardando comentário do sistema', 'concluida' => 'concluída',
                           'sem_resposta' => 'sem resposta', 'interrompida' => 'cliente mudou de assunto', 'erro' => 'erro no envio');
           foreach ($CSAT_WA['ultimas'] as $r): ?>
       <tr><td style="white-space:nowrap"><?= date('d/m H:i', strtotime($r['enviado_em'])) ?></td>
         <td><?= (int)$r['conversation_id'] ?></td><td><?= h($r['contato_nome']) ?></td><td><?= h($r['agente_nome']) ?></td>
         <td><?= h(isset($ETAPAS[$r['etapa']]) ? $ETAPAS[$r['etapa']] : $r['etapa']) ?><?= $r['erro'] ? '<br><span class="falha">' . h($r['erro']) . '</span>' : '' ?></td>
         <td style="white-space:nowrap"><?= $r['rating'] !== null ? h($r['nota_titulo'] ? $r['nota_titulo'] : $r['nota']) . ' · ' . (int)$r['rating'] . (strpos((string)$r['nota_origem'], 'texto') === 0 ? '<br><small>escrita (' . ($r['nota_origem'] === 'texto_ia' ? 'IA' : 'palavras') . ')</small>' : '') : '—' ?></td>
-        <td><?= h($r['motivo']) ?><?= $r['comentario'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario']) . '”</span>' : '' ?></td></tr>
+        <td><?= h($r['motivo']) ?><?= $r['comentario'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario']) . '”</span>' : '' ?></td>
+        <td><?= $r['rating2'] !== null ? h($r['nota2_titulo']) : '—' ?><?= $r['motivo2'] ? '<br>' . h($r['motivo2']) : '' ?><?= $r['comentario2'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario2']) . '”</span>' : '' ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>
   </div>

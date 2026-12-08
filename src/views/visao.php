@@ -302,6 +302,7 @@ $lacuna = array(
       <div><span>Satisfeitos (nota 4 ou 5)</span><b><?= pct($pqSat, 0) ?></b></div>
       <div><span>Notas baixas</span><b><?= num($PQV['baixas']) ?><?= (int)$PQV['sistema'] ? ' · ' . num($PQV['sistema']) . ' do sistema' : '' ?></b></div>
       <div><span>Com comentário</span><b><?= num($PQV['comentarios']) ?></b></div>
+      <?php if ((int)$PQV['respondidas2'] > 0): ?><div><span>Sistema e solução (média)</span><b><?= num($PQV['media2'], 2) ?> de 5</b></div><?php endif; ?>
     </div>
   </div>
   <div class="painel c8">
@@ -313,6 +314,7 @@ $lacuna = array(
         <?php endforeach; ?>
       </div>
     <?php else: ?><div class="vazio">Nenhum motivo informado no período.</div><?php endif; ?>
+    <?php if ($PQV['motivos2']): ?><p class="leg" style="margin:12px 0 0">Sobre o sistema: <?= h(implode(' · ', array_map(function ($x) { return $x['motivo'] . ' (' . $x['n'] . ')'; }, $PQV['motivos2']))) ?></p><?php endif; ?>
     <p style="margin:14px 0 0"><a href="<?= h(url(array('p' => 'pesquisa'))) ?>">Ver a pesquisa completa: por atendente e comentários</a></p>
   </div>
 </div>

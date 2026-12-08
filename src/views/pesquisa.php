@@ -21,7 +21,7 @@ $ehSistema = function ($titulo) use ($MOT_CFG, $MOT_SIS) {
     return in_array($titulo, $MOT_SIS, true);       // marcado como sistema quando foi respondido
 };
 $linkItalk = function ($conv) {
-    return rtrim(conf('italk_url'), '/') . '/app/accounts/' . (int)cfg('account_id') . '/conversations/' . (int)$conv;
+    return rtrim(conf('italk_url'), '/') . '/app/accounts/' . contaPesquisa() . '/conversations/' . (int)$conv;
 };
 $totResp = max(1, (int)$kp['respondidas']);
 ?>
@@ -73,6 +73,13 @@ table.pq tr:last-child td{border-bottom:0}
 .tag.sis{background:var(--ambar-claro);color:var(--ambar)}
 </style>
 
+<?php if (contaPesquisa() !== (int)cfg('account_id')): ?>
+  <div class="painel" style="background:var(--ambar-claro);border-color:#f0d9a8;margin-bottom:16px;padding:14px 18px">
+    <b>Modo teste:</b> mostrando a pesquisa da conta <?= contaPesquisa() ?> do iTalk, configurada em
+    <?= $ADMIN ? '<a href="?p=config#csat_wa">Configurações &gt; Pesquisa no WhatsApp</a>' : 'Configurações' ?>.
+    Esses dados <b>não</b> entram no CSAT, no ranking de Atendentes nem na Auditoria CSAT. Os filtros de atendente e time valem só para a conta <?= (int)cfg('account_id') ?>.
+  </div>
+<?php endif; ?>
 <?php if ((int)$kp['enviadas'] === 0 && (int)$kp['erros'] === 0): ?>
   <div class="painel"><div class="vazio">Nenhuma pesquisa enviada no período<?= confLigado('csat_wa_ativo') ? '.' : '. A pesquisa no WhatsApp está desligada' . ($ADMIN ? ' (<a href="?p=config#csat_wa">Configurações</a>).' : '.') ?></div></div>
 <?php return; endif; ?>
@@ -113,7 +120,7 @@ table.pq tr:last-child td{border-bottom:0}
 
 <div class="grade">
   <div class="painel c5" data-tour="2" data-tour-titulo="Como os clientes avaliaram" data-tour-texto="Quantas respostas cada opção recebeu. As notas escritas pelo cliente (em vez de clicar) entram junto.">
-    <h3 class="cab-painel">Como os clientes avaliaram</h3><p class="leg"><?= num($kp['respondidas']) ?> respostas no período</p>
+    <h3 class="cab-painel">Como avaliaram o atendimento</h3><p class="leg"><?= num($kp['respondidas']) ?> respostas no período</p>
     <?php if ($distP): ?>
       <div class="hbar">
         <?php foreach ($distP as $d): ?>
@@ -127,7 +134,7 @@ table.pq tr:last-child td{border-bottom:0}
   </div>
 
   <div class="painel c7" data-tour="3" data-tour-titulo="O que o cliente apontou" data-tour-texto="Os motivos escolhidos pelo próprio cliente quando deu nota baixa. Os de sistema não contam na nota do atendente.">
-    <h3 class="cab-painel">O que o cliente apontou <?= explica('pq_motivos') ?></h3><p class="leg">Motivos escolhidos nas notas baixas</p>
+    <h3 class="cab-painel">O que o cliente apontou no atendimento <?= explica('pq_motivos') ?></h3><p class="leg">Motivos escolhidos nas notas baixas</p>
     <?php if ($motP): $mx = (int)$motP[0]['n']; ?>
       <div class="hbar">
         <?php foreach ($motP as $m): $sis = $ehSistema($m['motivo']); ?>
@@ -138,6 +145,44 @@ table.pq tr:last-child td{border-bottom:0}
       </div>
     <?php else: ?><div class="vazio">Nenhum motivo informado no período.</div><?php endif; ?>
   </div>
+
+  <?php if ((int)$kp['respondidas2'] > 0 || csatWaP2Ativa()): $sat2 = taxa($kp['satisfeitos2'], $kp['respondidas2']); $tot2 = max(1, (int)$kp['respondidas2']); ?>
+  <div class="painel c4" data-tour="6" data-tour-titulo="Sistema e solução" data-tour-texto="A 2ª pergunta da pesquisa avalia o sistema e a solução do problema. Não entra na nota do atendente.">
+    <h3 class="cab-painel">Sistema e solução <?= explica('pq_sistema') ?></h3><p class="leg">2ª pergunta · não conta para o atendente</p>
+    <div class="big-num"><?= $kp['media2'] !== null ? num($kp['media2'], 2) : '—' ?><small style="font-size:15px;color:var(--tinta-3);font-weight:500"> de 5</small></div>
+    <div class="baixo-num"><span class="delta neutro"><?= num($kp['respondidas2']) ?> respostas</span></div>
+    <div class="mini-linhas">
+      <div><span>Satisfeitos (4 ou 5)</span><b><?= pct($sat2, 0) ?></b></div>
+      <div><span>Notas 1 a 3</span><b><?= num($kp['baixas2']) ?></b></div>
+      <div><span>Comentários sobre o sistema</span><b><?= num($kp['comentarios2']) ?></b></div>
+    </div>
+  </div>
+  <div class="painel c4">
+    <h3 class="cab-painel">Como avaliaram o sistema</h3><p class="leg">Notas da 2ª pergunta</p>
+    <?php if ($distP2): ?>
+      <div class="hbar">
+        <?php foreach ($distP2 as $d): ?>
+          <div class="t"><?= h($d['titulo']) ?></div>
+          <div class="b"><i style="width:<?= round(100 * $d['n'] / $tot2, 1) ?>%;background:<?= $corNota($d['rating']) ?>"></i></div>
+          <div class="n"><?= num($d['n']) ?></div>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?><div class="vazio">Nenhuma resposta ainda.</div><?php endif; ?>
+  </div>
+  <div class="painel c4">
+    <h3 class="cab-painel">O que travou no sistema</h3><p class="leg">Motivos nas notas de 1 a 3</p>
+    <?php if ($motP2): $mx2 = (int)$motP2[0]['n']; ?>
+      <div class="hbar">
+        <?php foreach ($motP2 as $m): ?>
+          <div class="t"><?= h($m['motivo']) ?></div>
+          <div class="b"><i style="width:<?= round(100 * $m['n'] / $mx2, 1) ?>%;background:var(--ambar)"></i></div>
+          <div class="n"><?= num($m['n']) ?></div>
+        <?php endforeach; ?>
+      </div>
+      <p style="margin:12px 0 0"><a href="<?= h(url(array('so' => 'sistema'))) ?>#respostas">Ver as respostas</a></p>
+    <?php else: ?><div class="vazio">Nenhum motivo informado.</div><?php endif; ?>
+  </div>
+  <?php endif; ?>
 
   <div class="painel c8">
     <h3 class="cab-painel">Respostas por <?= $F['grao'] === 'dia' ? 'dia' : 'semana' ?></h3><p class="leg">Enviadas e respondidas</p>
@@ -172,7 +217,7 @@ table.pq tr:last-child td{border-bottom:0}
     <?php if ($atP): ?>
     <div style="overflow-x:auto">
     <table class="pq">
-      <thead><tr><th>Atendente</th><th class="n">Enviadas</th><th class="n">Respondidas</th><th class="n">Taxa de resposta</th><th class="n">Satisfeitos</th><th class="n">Nota média</th><th class="n">Notas baixas</th><th class="n">Sistema</th><th>Motivo mais citado</th></tr></thead>
+      <thead><tr><th>Atendente</th><th class="n">Enviadas</th><th class="n">Respondidas</th><th class="n">Taxa de resposta</th><th class="n">Satisfeitos</th><th class="n">Nota média</th><th class="n">Notas baixas</th><th class="n">Motivo sistema</th><th>Motivo mais citado</th><th class="n" title="Média da 2ª pergunta nos atendimentos dessa pessoa. Não entra na nota dela.">Nota do sistema</th></tr></thead>
       <tbody>
       <?php foreach ($atP as $a): ?>
         <tr>
@@ -184,6 +229,7 @@ table.pq tr:last-child td{border-bottom:0}
           <td class="n" style="<?= (int)$a['baixas'] ? 'color:var(--vermelho-2);font-weight:600' : '' ?>"><?= num($a['baixas']) ?></td>
           <td class="n"><?= num($a['sistema']) ?></td>
           <td><?= h($a['motivo']) ?></td>
+          <td class="n" style="color:var(--tinta-3)"><?= $a['media2'] !== null ? num($a['media2'], 2) : '—' ?></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
@@ -192,7 +238,7 @@ table.pq tr:last-child td{border-bottom:0}
     <?php else: ?><div class="vazio">Sem dados no período.</div><?php endif; ?>
   </div>
 
-  <div class="painel c12" data-tour="5" data-tour-titulo="O que os clientes disseram" data-tour-texto="Cada resposta com motivo ou comentário, com link para a conversa no iTalk. Use a planilha para levar ao pós-vendas.">
+  <div class="painel c12" id="respostas" data-tour="5" data-tour-titulo="O que os clientes disseram" data-tour-texto="Cada resposta com motivo ou comentário, com link para a conversa no iTalk. Use a planilha para levar ao pós-vendas.">
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
       <div><h3 class="cab-painel">O que os clientes disseram</h3><p class="leg">Respostas com motivo ou comentário, mais recentes primeiro</p></div>
       <a class="btn" href="<?= h(url(array('csv' => 1))) ?>">Baixar planilha (todas as respostas)</a>
@@ -201,10 +247,11 @@ table.pq tr:last-child td{border-bottom:0}
       <a href="<?= h(url(array(), array('so'))) ?>" class="<?= $PQ_SO === '' ? 'ativa' : '' ?>">Motivo ou comentário</a>
       <a href="<?= h(url(array('so' => 'baixas'))) ?>" class="<?= $PQ_SO === 'baixas' ? 'ativa' : '' ?>">Só notas baixas</a>
       <a href="<?= h(url(array('so' => 'comentarios'))) ?>" class="<?= $PQ_SO === 'comentarios' ? 'ativa' : '' ?>">Só com comentário</a>
+      <a href="<?= h(url(array('so' => 'sistema'))) ?>" class="<?= $PQ_SO === 'sistema' ? 'ativa' : '' ?>">Sistema com nota 1 a 3</a>
     </div>
     <?php if ($respP): foreach ($respP as $r): $sis = $r['motivo_sistema'] === true || $r['motivo_sistema'] === 't'; ?>
       <div class="resp">
-        <div class="nota n<?= max(1, min(5, (int)$r['rating'])) ?>" title="<?= h($r['nota_titulo']) ?>: nota <?= (int)$r['rating'] ?> de 5"><?= (int)$r['rating'] ?></div>
+        <div class="nota n<?= max(1, min(5, (int)$r['rating'])) ?>" title="Atendimento — <?= h($r['nota_titulo']) ?>: nota <?= (int)$r['rating'] ?> de 5"><?= $r['rating'] !== null ? (int)$r['rating'] : '–' ?></div>
         <div style="min-width:0;flex:1">
           <?php if ($r['comentario']): ?><p class="c">“<?= h($r['comentario']) ?>”</p><?php else: ?><p class="c sem">Sem comentário</p><?php endif; ?>
           <div class="meta">
@@ -214,6 +261,13 @@ table.pq tr:last-child td{border-bottom:0}
             <span><?= h($r['contato_nome'] ? $r['contato_nome'] : 'Cliente') ?> · <?= h($r['atendente'] ? $r['atendente'] : ($r['agente_nome'] ? $r['agente_nome'] : 'Sem atendente')) ?>, <?= date('d/m H:i', strtotime($r['respondido_em'])) ?></span>
             <a href="<?= h($linkItalk($r['conversation_id'])) ?>" target="_blank" rel="noopener">Abrir no iTalk</a>
           </div>
+          <?php if ($r['rating2'] !== null || $r['comentario2']): ?>
+          <div class="meta" style="margin-top:8px">
+            <span class="tag sis" title="2ª pergunta: sistema/solução (não conta para o atendente)">Sistema: <?= $r['rating2'] !== null ? h($r['nota2_titulo']) : 'sem nota' ?></span>
+            <?php foreach (array_filter(array_map('trim', explode(';', (string)$r['motivo2']))) as $m): ?><span class="tag sis"><?= h($m) ?></span><?php endforeach; ?>
+            <?php if ($r['comentario2']): ?><span style="color:var(--tinta-2)">“<?= h($r['comentario2']) ?>”</span><?php endif; ?>
+          </div>
+          <?php endif; ?>
         </div>
       </div>
     <?php endforeach; else: ?><div class="vazio">Nada para mostrar com este filtro.</div><?php endif; ?>
