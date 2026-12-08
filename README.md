@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql` e `sql/10_painel_pesquisa.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql` e `sql/11_csat_whatsapp_por_atendimento.sql`.
 
 Padrão (tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -179,6 +179,8 @@ Conversa resolvida -> "Olá, {nome}! Seu atendimento com {agente} foi concluído
 - **Comentário**: só nas notas baixas, em todas, ou nunca.
 - **Textos**: agradecimentos, pergunta do motivo, botões das listas, pedidos de comentário, lembrete.
 - **Prazos**: lembrete, validade (até 24 h) e espera do comentário.
+- **Uma pesquisa por atendimento**: em caixas com "reabrir a mesma conversa", a conversa recebe nova pesquisa a cada atendimento
+  resolvido, desde que não haja pesquisa em andamento nem uma enviada há menos do intervalo mínimo (padrão 2 h).
 - Configuração com problema (ex.: título longo) aparece em vermelho no painel e a pesquisa **não dispara** até corrigir.
 
 ### Cliente que escreve em vez de clicar

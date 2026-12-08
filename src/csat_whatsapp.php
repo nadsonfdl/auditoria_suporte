@@ -37,6 +37,7 @@ function csatWaPadroes()
         'csat_wa_palavras_pedido' => 'preciso, ajuda, consegue, conseguem, como faço, não consigo, nao consigo, urgente, poderia, podem, ainda está, ainda esta, continua',
         'csat_wa_validade_horas'  => '24',
         'csat_wa_texto_livre'     => 'ia',
+        'csat_wa_intervalo_horas' => '2',
         'csat_wa_txt_obrigado'    => 'Que bom! Obrigado pela avaliação 💙',
         'csat_wa_txt_motivos'     => 'Poxa, sentimos muito. O que aconteceu nesse atendimento?',
         'csat_wa_txt_lista_botao' => 'Escolher motivo',
@@ -501,7 +502,8 @@ function csatWaNotaPrivada($row)
 
 function csatWaLinha($conta, $conv)
 {
-    $st = db()->prepare("SELECT * FROM auditoria.csat_whatsapp WHERE conta_id = ? AND conversation_id = ?");
+    // a conversa do WhatsApp é reaproveitada a cada atendimento: vale a pesquisa mais recente
+    $st = db()->prepare("SELECT * FROM auditoria.csat_whatsapp WHERE conta_id = ? AND conversation_id = ? ORDER BY id DESC LIMIT 1");
     $st->execute(array((int)$conta, (int)$conv));
     $r = $st->fetch();
     return $r ? $r : null;
@@ -600,7 +602,9 @@ function csatWaTentarResolver($id)
 
 /**
  * Início da pesquisa. $p = conversa no formato do webhook/API do Chatwoot.
- * $forcar = teste pelo painel: ignora caixa, etiqueta e inatividade e recomeça a pesquisa da conversa.
+ * Uma pesquisa por atendimento: a mesma conversa pode receber outra quando for resolvida de novo,
+ * desde que não haja pesquisa em andamento nem uma enviada há menos de csat_wa_intervalo_horas.
+ * $forcar = teste pelo painel: ignora caixa, etiqueta, inatividade e intervalo; encerra a pesquisa aberta e manda outra.
  * Retorna array(ok, mensagem).
  */
 function csatWaIniciar($p, $forcar = false)
@@ -616,8 +620,13 @@ function csatWaIniciar($p, $forcar = false)
         if ($etq !== '' && !in_array($etq, (array)g($p, 'labels', array()), true)) {
             return array(false, 'sem a etiqueta ' . $etq);
         }
-        if (csatWaLinha($conta, $conv)) {
-            return array(false, 'pesquisa já enviada nesta conversa');
+        $ant = csatWaLinha($conta, $conv);
+        if ($ant && in_array($ant['etapa'], array('nota', 'motivo', 'comentario'), true)) {
+            return array(false, 'já há uma pesquisa em andamento nesta conversa');
+        }
+        $int = max(0, (float)str_replace(',', '.', csatWaConf('csat_wa_intervalo_horas')));
+        if ($ant && $int > 0 && strtotime($ant['enviado_em']) > time() - $int * 3600) {
+            return array(false, 'pesquisa enviada a este cliente há menos de ' . str_replace('.', ',', $int) . ' h');
         }
         if (confLigado('csat_wa_pular_inatividade')) {
             // última mensagem foi da equipe e o cliente ficou em silêncio até o encerramento = falta de interação
@@ -630,18 +639,21 @@ function csatWaIniciar($p, $forcar = false)
             }
         }
     } else {
-        db()->prepare("DELETE FROM auditoria.csat_whatsapp WHERE conta_id = ? AND conversation_id = ?")->execute(array($conta, $conv));
-        db()->prepare("DELETE FROM espelho.csat WHERE id < 0 AND conversation_id = ? AND ? = ?")->execute(array($conv, $conta, (int)cfg('account_id')));
+        // pesquisa aberta desta conversa é encerrada (o histórico fica)
+        db()->prepare("UPDATE auditoria.csat_whatsapp SET etapa = CASE WHEN rating IS NULL THEN 'interrompida' ELSE 'concluida' END,
+                              concluida_em = COALESCE(concluida_em, now()), reresolver_ate = NULL, resolver_pendente = false
+                       WHERE conta_id = ? AND conversation_id = ? AND etapa IN ('nota', 'motivo', 'comentario')")->execute(array($conta, $conv));
     }
 
     $agente = trim((string)g($p, 'meta.assignee.name', ''));
     $st = db()->prepare("INSERT INTO auditoria.csat_whatsapp (conta_id, conversation_id, inbox_id, contato_id, contato_nome, telefone, agente_id, agente_nome)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conta_id, conversation_id) DO NOTHING RETURNING *");
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         ON CONFLICT (conta_id, conversation_id) WHERE etapa IN ('nota', 'motivo', 'comentario') DO NOTHING RETURNING *");
     $st->execute(array($conta, $conv, $inbox ? $inbox : null, g($p, 'meta.sender.id'), g($p, 'meta.sender.name'),
                        g($p, 'meta.sender.phone_number'), g($p, 'meta.assignee.id'), $agente !== '' ? $agente : null));
     $row = $st->fetch();
     if (!$row) {
-        return array(false, 'pesquisa já enviada nesta conversa');
+        return array(false, 'já há uma pesquisa em andamento nesta conversa');
     }
     list($ok, $erro) = csatWaEnviarOpcoes($row, csatWaTextoPergunta($row, conf('csat_wa_texto')), csatWaNotas(), csatWaConf('csat_wa_txt_lista_nota'));
     if (!$ok) {
@@ -679,7 +691,10 @@ function csatWaAoResolver($p)
 /** Recarrega a linha da pesquisa */
 function csatWaRecarregar($row)
 {
-    return csatWaLinha($row['conta_id'], $row['conversation_id']);
+    $st = db()->prepare("SELECT * FROM auditoria.csat_whatsapp WHERE id = ?");
+    $st->execute(array((int)$row['id']));
+    $r = $st->fetch();
+    return $r ? $r : $row;
 }
 
 /**
