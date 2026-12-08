@@ -113,7 +113,8 @@ TXT;
 }
 
 /** Chama o provedor de IA configurado e devolve o texto da resposta */
-function chamarIA($sistema, $usuario)
+/** $tentativas/$timeout: a pesquisa no WhatsApp usa 1 tentativa curta (roda dentro do webhook) */
+function chamarIA($sistema, $usuario, $tentativas = 4, $timeout = 120)
 {
     $prov  = cfg('ia_provider') ? cfg('ia_provider') : 'anthropic';
     $model = cfg('ia_model');
@@ -140,12 +141,13 @@ function chamarIA($sistema, $usuario)
         );
     }
 
-    for ($tent = 0; $tent < 4; $tent++) {
+    for ($tent = 0; $tent < $tentativas; $tent++) {
         $ch = curl_init($url);
         curl_setopt_array($ch, array(
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST           => true,
-            CURLOPT_TIMEOUT        => 120,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
             CURLOPT_HTTPHEADER     => $hdr,
             CURLOPT_POSTFIELDS     => j($body),
         ));
@@ -163,6 +165,9 @@ function chamarIA($sistema, $usuario)
             return $txt;
         }
         if ($code === 429 || $code >= 500 || $code === 0) {
+            if ($tent + 1 >= $tentativas) {
+                break;
+            }
             sleep(pow(2, $tent) * 2);
             continue;
         }

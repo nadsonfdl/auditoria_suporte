@@ -1,19 +1,20 @@
 <?php
-$TITULOS = array('visao' => 'Diagnóstico do suporte', 'qualidade' => 'Qualidade dos atendimentos', 'conversas' => 'Conversas auditadas pela IA', 'atendentes' => 'Atendentes',
+$TITULOS = array('pesquisa' => 'Pesquisa de satisfação', 'visao' => 'Diagnóstico do suporte', 'qualidade' => 'Qualidade dos atendimentos', 'conversas' => 'Conversas auditadas pela IA', 'atendentes' => 'Atendentes',
                  'fila' => 'Auditoria de notas baixas', 'config' => 'Configurações');
 $sync = ultimaSync();
 $icone = array(
     'visao'      => '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
     'atendentes' => '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18.5 19c-.3-1.6-1-2.8-2-3.7"/>',
     'fila'       => '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M8 6H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2"/><path d="m9 13 2 2 4-4"/>',
+    'pesquisa'   => '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V16h-.5A1.5 1.5 0 0 1 4 14.5z"/><path d="M8.5 10.5l2 2 4.5-4.5"/>',
     'qualidade'  => '<path d="M12 3l2.2 4.6 5 .7-3.6 3.5.9 5L12 14.5 7.5 16.8l.9-5L4.8 8.3l5-.7z"/>',
     'config'     => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 );
-$NAV = array('visao' => 'Diagnóstico', 'qualidade' => 'Qualidade (IA)', 'atendentes' => 'Atendentes', 'fila' => 'Auditoria CSAT');
+$NAV = array('visao' => 'Diagnóstico', 'qualidade' => 'Qualidade (IA)', 'pesquisa' => 'Pesquisa', 'atendentes' => 'Atendentes', 'fila' => 'Auditoria CSAT');
 if ($ADMIN) {
     $NAV['config'] = 'Configurações';
 }
-$CURTO = array('visao' => 'Diagnóstico', 'qualidade' => 'Qualidade', 'atendentes' => 'Equipe', 'fila' => 'Auditoria', 'config' => 'Ajustes');
+$CURTO = array('pesquisa' => 'Pesquisa', 'visao' => 'Diagnóstico', 'qualidade' => 'Qualidade', 'atendentes' => 'Equipe', 'fila' => 'Auditoria', 'config' => 'Ajustes');
 ?><!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -259,10 +260,10 @@ body.apresentar .sair-apresentacao{display:inline-flex}
     <img src="<?= h($SELF) ?>?img=logo-igut-branca.png" alt="iGUT Clínicas" width="137" height="40">
     <span class="produto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22b8cf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>Auditoria do Suporte</span>
   </a>
-  <nav class="nav" aria-label="Seções" data-tour="20" data-tour-titulo="As telas do painel" data-tour-texto="Diagnóstico para a visão geral, Qualidade para a auditoria de todas as conversas pela IA, Atendentes para cada pessoa, Auditoria CSAT para o trabalho semanal do supervisor e Configurações para ligar envios e metas.">
+  <nav class="nav" aria-label="Seções" data-tour="20" data-tour-titulo="As telas do painel" data-tour-texto="Diagnóstico para a visão geral, Qualidade para a auditoria de todas as conversas pela IA, Pesquisa para o que os clientes responderam no WhatsApp, Atendentes para cada pessoa, Auditoria CSAT para o trabalho semanal do supervisor e Configurações para ligar envios e metas.">
     <?php foreach ($NAV as $k => $v): ?>
       <?php $ativa = $pagina === $k || ($k === 'qualidade' && $pagina === 'conversas'); ?>
-      <a href="<?= h(url(array('p' => $k), $k === 'fila' ? array() : array('semana', 'status', 'res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'pg'))) ?>" class="<?= $ativa ? 'ativa' : '' ?>" <?= $ativa ? 'aria-current="page"' : '' ?>>
+      <a href="<?= h(url(array('p' => $k), $k === 'fila' ? array() : array('semana', 'status', 'res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'pg', 'so'))) ?>" class="<?= $ativa ? 'ativa' : '' ?>" <?= $ativa ? 'aria-current="page"' : '' ?>>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><?= $icone[$k] ?></svg>
         <span class="r-longo"><?= $v ?></span><span class="r-curto"><?= $CURTO[$k] ?></span>
         <?php if ($k === 'fila' && $PEND_TOTAL): ?><span class="badge" title="<?= (int)$PEND_TOTAL ?> notas baixas aguardando avaliação"><?= (int)$PEND_TOTAL ?></span><?php endif; ?>
