@@ -302,6 +302,8 @@ cfCabFim('csat_wa_ativo'); ?>
   <?= cfCampo('csat_wa_motivo_ate', 'Pedir o motivo quando a nota for até', 'Com 😊 5 · 😐 3 · 😞 1, o valor 3 pede motivo para Regular e Ruim.', 'number', 'min="1" max="5"') ?>
   <?= cfTexto('csat_wa_motivos', 'Motivos', 'Um por linha (até 10, até 24 caracteres). Marque <code>|sistema</code> para não contar na nota do atendente e <code>|outro</code> para pedir que o cliente escreva. Deixe vazio para não perguntar o motivo.', 6) ?>
   <?= cfSelect('csat_wa_comentario', 'Pedir comentário', array('baixas' => 'Só nas notas baixas (depois do motivo)', 'todas' => 'Em todas as notas', 'nunca' => 'Nunca (só no motivo "outro")')) ?>
+  <?= cfSelect('csat_wa_texto_livre', 'Se o cliente escrever em vez de clicar', array('ia' => 'IA interpreta ("foi excelente" vira nota)', 'palavras' => 'Palavras-chave (sem IA)', 'desligado' => 'Não interpreta: a pesquisa para e a mensagem fica com a equipe'),
+      'Com IA: entende a nota, o motivo e se há um pedido novo. Usa a chave de IA do config.php' . (cfg('ia_api_key') ? '' : ' <b>(não configurada: vai usar palavras-chave)</b>') . '. Na dúvida, trata como atendimento.') ?>
   <?= cfSelect('csat_wa_apos_comentario', 'Depois do comentário, a conversa', array('auto' => 'Resolve, mas fica aberta se parecer pedido novo', 'resolver' => 'Sempre resolve de novo', 'aberta' => 'Sempre fica aberta com a equipe')) ?>
   <?= cfTexto('csat_wa_palavras_pedido', 'Palavras que indicam pedido novo', 'Para a opção automática: comentário com "?" ou com uma destas palavras deixa a conversa aberta. Separe por vírgula.') ?>
 
@@ -348,7 +350,7 @@ cfCabFim('csat_wa_ativo'); ?>
       <tr><td style="white-space:nowrap"><?= date('d/m H:i', strtotime($r['enviado_em'])) ?></td>
         <td><?= (int)$r['conversation_id'] ?></td><td><?= h($r['contato_nome']) ?></td><td><?= h($r['agente_nome']) ?></td>
         <td><?= h(isset($ETAPAS[$r['etapa']]) ? $ETAPAS[$r['etapa']] : $r['etapa']) ?><?= $r['erro'] ? '<br><span class="falha">' . h($r['erro']) . '</span>' : '' ?></td>
-        <td style="white-space:nowrap"><?= $r['rating'] !== null ? h($r['nota_titulo'] ? $r['nota_titulo'] : $r['nota']) . ' · ' . (int)$r['rating'] : '—' ?></td>
+        <td style="white-space:nowrap"><?= $r['rating'] !== null ? h($r['nota_titulo'] ? $r['nota_titulo'] : $r['nota']) . ' · ' . (int)$r['rating'] . (strpos((string)$r['nota_origem'], 'texto') === 0 ? '<br><small>escrita (' . ($r['nota_origem'] === 'texto_ia' ? 'IA' : 'palavras') . ')</small>' : '') : '—' ?></td>
         <td><?= h($r['motivo']) ?><?= $r['comentario'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario']) . '”</span>' : '' ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>

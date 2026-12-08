@@ -14,6 +14,8 @@
 require __DIR__ . '/../src/lib.php';
 require __DIR__ . '/../src/csat_whatsapp.php';
 header('Content-Type: application/json');
+ignore_user_abort(true);        // a pesquisa pode chamar a IA: termina mesmo se o Chatwoot desistir de esperar
+@set_time_limit(120);
 
 $token = isset($_GET['token']) ? (string)$_GET['token'] : '';
 if (!hash_equals((string)cfg('webhook_token'), $token)) {

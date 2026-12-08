@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql` e `sql/08_csat_whatsapp_config.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql` e `sql/09_csat_whatsapp_texto.sql`.
 
 Padrão (tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -180,6 +180,17 @@ Conversa resolvida -> "Olá, {nome}! Seu atendimento com {agente} foi concluído
 - **Textos**: agradecimentos, pergunta do motivo, botões das listas, pedidos de comentário, lembrete.
 - **Prazos**: lembrete, validade (até 24 h) e espera do comentário.
 - Configuração com problema (ex.: título longo) aparece em vermelho no painel e a pesquisa **não dispara** até corrigir.
+
+### Cliente que escreve em vez de clicar
+Configurável em "Se o cliente escrever em vez de clicar" (`csat_wa_texto_livre`):
+- **IA** (padrão, usa a chave de IA do `config.php`): "Foi excelente o atendimento" vira nota; "Demorou demais" vira nota baixa
+  com o motivo; "Foi ótimo, mas preciso de outra coisa" vira nota e a conversa fica aberta; "Quero falar sobre X" não é avaliação
+  (a pesquisa para e fica com a equipe). O texto vira o comentário. Uma tentativa de até 10 s; se a IA falhar, usa palavras-chave.
+- **Palavras-chave**: excelente, ótimo, muito bom, 👍… / regular, mais ou menos / ruim, péssimo, não resolveu, "não foi bom"…
+  Ignora saudações ("bom dia") e textos longos ou com pergunta.
+- **Desligado**: qualquer texto no lugar da nota encerra a pesquisa e fica com a equipe.
+A tabela do painel mostra "escrita (IA)" ou "escrita (palavras)" nas notas que vieram de texto. Na etapa do comentário,
+se o cliente escolher outro motivo da lista, ele é somado ao primeiro ("Não resolveu; Erro/lentidão no sistema").
 
 ### Conversa: não reabrir pela pesquisa, mas não prender pedido novo
 - Resposta da pesquisa (botão, item da lista, comentário) → a conversa é **resolvida de novo** e os eventos viram `csat_wa_status`
