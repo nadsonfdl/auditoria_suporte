@@ -8,6 +8,7 @@
  *  - resumo semanal: envia no dia e hora configurados (uma vez por semana)
  *  - problemas recorrentes: agrupa com IA uma vez por dia
  *  - auditoria de qualidade: analisa com IA um lote de conversas encerradas
+ *  - pesquisa no WhatsApp: lembrete, prazos e conferência das conversas reabertas pela resposta
  * Compatível com PHP 5.6+
  */
 require __DIR__ . '/../src/lib.php';
@@ -17,6 +18,7 @@ require __DIR__ . '/../src/automacoes.php';
 require __DIR__ . '/../src/sync.php';
 require __DIR__ . '/../src/ia.php';
 require __DIR__ . '/../src/qa.php';
+require __DIR__ . '/../src/csat_whatsapp.php';
 date_default_timezone_set('America/Sao_Paulo');
 
 $lock = fopen(sys_get_temp_dir() . '/auditoria_agendador.lock', 'c');
@@ -45,6 +47,9 @@ $etapas = array(
     },
     'fatos' => function () {
         return processarFatos(150) . ' conversa(s) com fatos levantados';
+    },
+    'csat_whatsapp' => function () {
+        return processarCsatWhatsapp();
     },
 );
 

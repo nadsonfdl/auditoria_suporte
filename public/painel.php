@@ -12,6 +12,7 @@ require __DIR__ . '/../src/notificar.php';
 require __DIR__ . '/../src/automacoes.php';
 require __DIR__ . '/../src/ia.php';
 require __DIR__ . '/../src/qa.php';
+require __DIR__ . '/../src/csat_whatsapp.php';
 date_default_timezone_set('America/Sao_Paulo');
 
 // ---------------------------------------------------------------- erro inesperado: página amigável
@@ -181,6 +182,9 @@ $CHAVES_CONFIG = array(
     'smtp_host' => 't', 'smtp_porta' => 'n', 'smtp_seguranca' => 't', 'smtp_usuario' => 't', 'smtp_senha' => 's', 'smtp_de_email' => 't', 'smtp_de_nome' => 't',
     'wa_provedor' => 't', 'wa_italk_inbox_id' => 't', 'wa_evolution_url' => 't', 'wa_evolution_instancia' => 't', 'wa_evolution_apikey' => 's',
     'wa_zapi_instancia' => 't', 'wa_zapi_token' => 's', 'wa_zapi_client_token' => 's', 'wa_webhook_url' => 't',
+    'csat_wa_ativo' => 'b', 'csat_wa_conta_id' => 't', 'csat_wa_api_token' => 's', 'csat_wa_webhook_secret' => 's', 'csat_wa_caixas' => 't',
+    'csat_wa_etiqueta' => 't', 'csat_wa_envio' => 't', 'csat_wa_uazapi_url' => 't', 'csat_wa_uazapi_token' => 's', 'csat_wa_texto' => 't',
+    'csat_wa_pular_inatividade' => 'b', 'csat_wa_lembrete_horas' => 'n', 'csat_wa_comentario_min' => 'n',
 );
 
 // ---------------------------------------------------------------- ações (POST)
@@ -361,6 +365,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         voltar('#banco');
     }
+    if ($ADMIN && $acao === 'testar_csat_wa') {
+        if (!ctype_digit($txt('destino'))) {
+            aviso('Informe o número da conversa (o que aparece no iTalk).', true);
+            voltar('#csat_wa');
+        }
+        try {
+            list($ok, $msg) = csatWaTestarConversa((int)$txt('destino'));
+            $ok ? aviso('Pesquisa enviada na conversa ' . (int)$txt('destino') . ' da conta ' . csatWaConta() . '. Responda pelo WhatsApp para testar o resto do fluxo.')
+                : aviso('Não enviou: ' . $msg, true);
+        } catch (Exception $e) {
+            aviso('Falhou: ' . $e->getMessage(), true);
+        }
+        voltar('#csat_wa');
+    }
     if ($ADMIN && $acao === 'rodar_qa') {
         try {
             $n = processarQualidade(5);
@@ -512,6 +530,11 @@ if ($pagina === 'config') {
                      FROM espelho.inboxes i LEFT JOIN espelho.conversations c ON c.inbox_id = i.id
                      GROUP BY 1, 2, 3 ORDER BY count(c.id) FILTER (WHERE c.created_at >= now() - interval '90 days') DESC, i.name");
     $ENVIOS = q("SELECT * FROM auditoria.envios ORDER BY id DESC LIMIT 25");
+    $CSAT_WA = array('resumo' => null, 'ultimas' => array());
+    if (tabelaExiste('auditoria.csat_whatsapp')) {
+        $CSAT_WA['resumo']  = q1("SELECT * FROM auditoria.vw_csat_whatsapp_resumo WHERE conta_id = ?", array(csatWaConta()));
+        $CSAT_WA['ultimas'] = q("SELECT * FROM auditoria.csat_whatsapp WHERE conta_id = ? ORDER BY id DESC LIMIT 15", array(csatWaConta()));
+    }
     $TEMAS_TODOS = q("SELECT * FROM auditoria.temas ORDER BY status = 'aberto' DESC, qtd DESC LIMIT 30");
     $QA_STATUS = q1("SELECT count(*) FILTER (WHERE resolvido IS NOT NULL) AS ok, count(*) FILTER (WHERE erro IS NOT NULL) AS erros, max(analisado_em) AS ultima FROM auditoria.qa_conversas");
     $AG = array();

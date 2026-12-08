@@ -26,6 +26,7 @@ auditoria_suporte/
 │   ├── notificar.php      # configurações, e-mail (SMTP) e WhatsApp
 │   ├── automacoes.php     # alerta, resumo semanal, pós-vendas, temas, issue no GitHub
 │   ├── qa.php             # auditoria de qualidade por IA de todas as conversas
+│   ├── csat_whatsapp.php  # pesquisa de satisfação pelo WhatsApp com botões
 │   ├── views/             # telas do painel (login, diagnóstico, atendentes, fila)
 │   └── vendor/            # Chart.js 4.4.1 (MIT), embutido na página — sem CDN
 ├── sql/
@@ -34,6 +35,7 @@ auditoria_suporte/
 │   ├── 03_painel.sql      # views do painel de BI
 │   ├── 04_automacoes.sql  # configurações, envios, temas, pós-vendas
 │   ├── 05_qualidade.sql   # auditoria de qualidade por IA
+│   ├── 07_csat_whatsapp.sql # pesquisa de satisfação pelo WhatsApp
 │   └── 99_permissoes.sql  # grants do Metabase (roda por último)
 ├── config/
 │   ├── config.example.php # modelo
@@ -160,6 +162,42 @@ e marca como enviado; sem isso, só marca e a planilha é baixada manualmente.
 **E-mail:** PHPMailer (vendorizado em `src/vendor/PHPMailer`), SMTP com TLS/SSL. **WhatsApp:** pelo próprio iTalk (caixa
 de WhatsApp da conta), Evolution API, Z-API ou webhook genérico (n8n/Make). Segredos ficam no banco e nunca voltam à tela.
 Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico).
+
+## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
+
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`.
+
+```
+Conversa resolvida -> "Olá, {nome}! Seu atendimento com {agente} foi concluído. Como foi esse atendimento?"
+                      [😊 Bom] [😐 Regular] [😞 Ruim]
+  Bom            -> "Que bom! Obrigado pela avaliação 💙" (fim)
+  Regular / Ruim -> lista: Demorou para responder · Não resolveu · Explicação confusa ·
+                           Fui mal atendido · Erro/lentidão no sistema · Outro motivo
+                 -> "Se quiser, conte em uma mensagem o que aconteceu." (comentário opcional)
+```
+
+- **Gravação**: Bom = 5, Regular = 3, Ruim = 1. Na conta da auditoria a nota entra em `espelho.csat` com id negativo
+  e daí em todos os indicadores, na fila de notas baixas e nos alertas. Motivo "Erro/lentidão no sistema" fica **sem atendente**
+  (não pesa na nota dele). Cada conversa ganha uma nota interna com o resultado.
+- **Reabertura**: a resposta do cliente reabre a conversa no Chatwoot. O módulo resolve de novo e grava esses eventos como
+  `csat_wa_status`, que não contam como reabertura. Se o cliente escrever outra coisa no lugar de escolher a nota, a pesquisa
+  para (`interrompida`) e a conversa segue normal com a equipe.
+- **Não envia** quando o atendente encerrou por falta de interação (última mensagem da equipe e silêncio ≥ `qa_min_inatividade`), dá para desligar.
+- **Agendador**: um lembrete (padrão 3 h, dentro da janela de 24 h), encerra pesquisas sem resposta em 24 h e confere se as conversas
+  reabertas pela resposta foram resolvidas de novo.
+- **Envio**: `chatwoot` (mensagem `input_select` pela API; em caixa da API oficial vira botões até 3 opções e lista com 4+)
+  ou `uazapi` (`POST /send/menu`, header `token`). Nos dois casos a resposta chega pelo `message_created` do Chatwoot.
+
+### Testar numa outra conta antes da conta 3
+1. No iTalk, na conta de teste: crie a etiqueta `teste_csat`, deixe o CSAT nativo da caixa **desligado** e cadastre um webhook
+   com a mesma URL do `webhook.php`, eventos `conversation_status_changed` e `message_created`.
+2. No painel: **Configurações > Atualização do banco**, depois **Pesquisa no WhatsApp**: conta de teste, token de um admin dessa conta,
+   ID da caixa, etiqueta `teste_csat`, ligar e salvar.
+3. Com o seu número: abra uma conversa, coloque a etiqueta e resolva. Ou use **Enviar pesquisa agora** com o nº da conversa.
+4. Percorra os caminhos (Bom; Ruim + motivo + comentário; escrever texto no lugar da nota) e confira a tabela na mesma tela.
+   As notas da conta de teste **não** entram nos indicadores.
+5. Para valer na conta 3: apague o campo "Conta" (ou ponha 3), apague o token (usa o do `config.php`), troque as caixas,
+   **adicione `message_created` ao webhook da conta 3** e, quando quiser atingir todos os clientes, apague a etiqueta.
 
 ## Análise de IA das notas baixas
 

@@ -75,6 +75,7 @@ $status = array(
     'Alerta de nota baixa' => confLigado('alerta_ativo'),
     'Resumo semanal'       => confLigado('resumo_ativo'),
     'Auditoria por IA'     => confLigado('qa_ativo'),
+    'Pesquisa no WhatsApp' => csatWaPronto(),
 );
 ?>
 <style>
@@ -150,7 +151,7 @@ $status = array(
 <nav class="cf-indice" aria-label="Seções das configurações">
   <a href="#geral">Geral</a><a href="#caixas">Caixas de entrada</a><a href="#metas">Metas</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
   <a href="#posvendas">Pós-vendas</a><a href="#qualidade">Auditoria por IA</a><a href="#temas">Problemas recorrentes</a>
-  <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#envios">Histórico de envios</a><a href="#banco">Atualização do banco</a>
+  <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#csat_wa">Pesquisa no WhatsApp</a><a href="#envios">Histórico de envios</a><a href="#banco">Atualização do banco</a>
 </nav>
 <div>
 
@@ -270,6 +271,54 @@ cfInicio('caixas', 'Caixas de entrada da auditoria', 'Só as caixas marcadas ent
     <?= cfCampo('wa_webhook_url', 'Endereço do webhook', '', 'url') ?>
   </div>
 <?php cfFim(cfTeste('testar_whatsapp', 'Enviar WhatsApp de teste', 'número com DDD')); ?>
+
+<?php
+$cwConta = csatWaConta();
+$cwOutra = $cwConta !== (int)cfg('account_id');
+cfInicio('csat_wa', 'Pesquisa de satisfação no WhatsApp',
+    'No lugar do link, o cliente avalia com um toque: <b>Bom</b>, <b>Regular</b> ou <b>Ruim</b>. Regular e Ruim abrem a lista de motivos e pedem um comentário. '
+    . 'Deixe o CSAT nativo da caixa <b>desligado</b> no iTalk para o cliente não receber as duas pesquisas. '
+    . ($cwOutra ? '<br><b>Modo teste:</b> rodando na conta ' . (int)$cwConta . '. As notas dessa conta não entram nos indicadores.'
+                : 'Na conta da auditoria, as notas entram nos indicadores, na fila de notas baixas e nos alertas.'));
+cfCabFim('csat_wa_ativo'); ?>
+  <?= cfCampo('csat_wa_conta_id', 'Conta do Chatwoot', 'Número da conta. Vazio = conta da auditoria (' . (int)cfg('account_id') . '). Use outra conta para testar antes.', 'text', 'inputmode="numeric" placeholder="' . (int)cfg('account_id') . '"') ?>
+  <?= cfSegredo('csat_wa_api_token', 'Token de acesso dessa conta', 'Token de um administrador da conta acima (Perfil > Token de acesso). Vazio = token do config.php, que só vale para a conta ' . (int)cfg('account_id') . '.') ?>
+  <?= cfCampo('csat_wa_caixas', 'Caixas que disparam a pesquisa', 'IDs das caixas de entrada, separados por vírgula (o número aparece na URL da caixa em Configurações > Caixas de Entrada).', 'text', 'placeholder="ex.: 12, 15"') ?>
+  <?= cfCampo('csat_wa_etiqueta', 'Só conversas com a etiqueta', 'Para testar sem atingir clientes: só dispara em conversas com esta etiqueta. Apague o campo para valer em todas as conversas das caixas.') ?>
+  <?= cfSelect('csat_wa_envio', 'Enviar por', array('chatwoot' => 'Chatwoot (caixa na API oficial do WhatsApp)', 'uazapi' => 'uazapi (API não oficial)'), '', 'data-csatwa') ?>
+  <div class="provedor csatwa-prov" data-p="chatwoot">
+    <p class="prov-nota">A pergunta sai pela própria conversa no Chatwoot, como mensagem com botões (até 3 opções) ou lista (4 ou mais). Fica no histórico da conversa.</p>
+  </div>
+  <div class="provedor csatwa-prov" data-p="uazapi">
+    <p class="prov-nota">Os botões saem direto pela uazapi (POST /send/menu). A resposta do cliente precisa chegar ao Chatwoot como mensagem com o texto do botão. Confira no primeiro teste.</p>
+    <?= cfCampo('csat_wa_uazapi_url', 'Server URL da uazapi', 'Ex.: https://suaempresa.uazapi.com', 'url') ?>
+    <?= cfSegredo('csat_wa_uazapi_token', 'Token da instância') ?>
+  </div>
+  <?= cfTexto('csat_wa_texto', 'Pergunta', 'Use {nome} para o primeiro nome do cliente e {agente} para o nome do atendente. Os botões são fixos: 😊 Bom, 😐 Regular e 😞 Ruim.') ?>
+  <?= cfCampo('csat_wa_lembrete_horas', 'Lembrete depois de (horas)', 'Um lembrete se o cliente não responder. 0 = sem lembrete. Sempre dentro da janela de 24h do WhatsApp.', 'number', 'min="0" max="20"') ?>
+  <?= cfCampo('csat_wa_comentario_min', 'Esperar o comentário por (minutos)', 'Depois do motivo, quanto tempo a próxima mensagem do cliente conta como comentário.', 'number', 'min="5" max="240"') ?>
+  <?= cfSegredo('csat_wa_webhook_secret', 'Secret do webhook da conta de teste', 'Opcional. Só para a conta de teste; a conta da auditoria usa o webhook_secret do config.php.') ?>
+  <div class="linha-chaves"><?= cfChave('csat_wa_pular_inatividade', 'Não enviar quando o atendente encerrou por falta de interação do cliente') ?></div>
+  <p class="prov-nota" style="grid-column:1/-1">No webhook dessa conta no iTalk, marque também o evento <b>message_created</b>: é por ele que chegam as respostas.</p>
+<?php cfFim(cfTeste('testar_csat_wa', 'Enviar pesquisa agora', 'nº da conversa')); ?>
+<?php $cr = $CSAT_WA['resumo']; if ($cr || $CSAT_WA['ultimas']): ?>
+  <div class="painel" style="margin:-8px 0 16px;overflow-x:auto">
+    <?php if ($cr): ?><p class="leg" style="margin:0 0 10px">Conta <?= (int)$cwConta ?>: <?= num($cr['enviadas']) ?> enviadas, <?= num($cr['respondidas']) ?> respondidas (<?= h($cr['taxa_resposta_pct'] !== null ? str_replace('.', ',', $cr['taxa_resposta_pct']) . '%' : '—') ?>)
+      · 😊 <?= num($cr['bom']) ?> · 😐 <?= num($cr['regular']) ?> · 😞 <?= num($cr['ruim']) ?> · <?= num($cr['com_comentario']) ?> com comentário<?= $cr['erros'] ? ' · <span style="color:var(--vermelho-2)">' . num($cr['erros']) . ' com erro</span>' : '' ?></p><?php endif; ?>
+    <table class="log"><thead><tr><th>Enviada</th><th>Conversa</th><th>Cliente</th><th>Atendente</th><th>Etapa</th><th>Nota</th><th>Motivo / comentário</th></tr></thead><tbody>
+    <?php $ETAPAS = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário', 'concluida' => 'concluída',
+                          'sem_resposta' => 'sem resposta', 'interrompida' => 'cliente mudou de assunto', 'erro' => 'erro no envio');
+          $NOTAS = csatWaNotas();
+          foreach ($CSAT_WA['ultimas'] as $r): ?>
+      <tr><td style="white-space:nowrap"><?= date('d/m H:i', strtotime($r['enviado_em'])) ?></td>
+        <td><?= (int)$r['conversation_id'] ?></td><td><?= h($r['contato_nome']) ?></td><td><?= h($r['agente_nome']) ?></td>
+        <td><?= h(isset($ETAPAS[$r['etapa']]) ? $ETAPAS[$r['etapa']] : $r['etapa']) ?><?= $r['erro'] ? '<br><span class="falha">' . h($r['erro']) . '</span>' : '' ?></td>
+        <td style="white-space:nowrap"><?= $r['nota'] && isset($NOTAS[$r['nota']]) ? h($NOTAS[$r['nota']]['titulo']) : '—' ?></td>
+        <td><?= h($r['motivo']) ?><?= $r['comentario'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario']) . '”</span>' : '' ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table>
+  </div>
+<?php endif; ?>
 <section class="cf-secao painel" id="banco">
   <?php $pend = sqlPendente(); $ultSql = sqlUltimaAplicacao(); ?>
   <div class="cf-cab"><div><h2>Atualização do banco</h2>
@@ -304,7 +353,12 @@ cfInicio('caixas', 'Caixas de entrada da auditoria', 'Só as caixas marcadas ent
 <script>
 (function () {
   var sel = document.querySelector('select[data-provedor]'); if (!sel) return;
-  var mostrar = function () { document.querySelectorAll('.provedor').forEach(function (p) { p.hidden = p.getAttribute('data-p') !== sel.value; }); };
+  var mostrar = function () { document.querySelectorAll('.provedor:not(.csatwa-prov)').forEach(function (p) { p.hidden = p.getAttribute('data-p') !== sel.value; }); };
+  sel.addEventListener('change', mostrar); mostrar();
+})();
+(function () {
+  var sel = document.querySelector('select[data-csatwa]'); if (!sel) return;
+  var mostrar = function () { document.querySelectorAll('.csatwa-prov').forEach(function (p) { p.hidden = p.getAttribute('data-p') !== sel.value; }); };
   sel.addEventListener('change', mostrar); mostrar();
 })();
 </script>
