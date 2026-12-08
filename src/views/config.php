@@ -320,6 +320,7 @@ cfCabFim('csat_wa_ativo'); ?>
 
   <h4 class="sub-cf">Prazos e conversa</h4>
   <?= cfCampo('csat_wa_lembrete_horas', 'Lembrete depois de (horas)', '0 = sem lembrete.', 'number', 'min="0" max="23"') ?>
+  <?= cfCampo('csat_wa_intervalo_horas', 'Intervalo mínimo entre pesquisas (horas)', 'Uma pesquisa por atendimento. Se o mesmo cliente tiver outro atendimento resolvido antes desse tempo, não recebe outra. 0 = sem limite.', 'number', 'min="0" max="72" step="0.5"') ?>
   <?= cfCampo('csat_wa_validade_horas', 'Pesquisa vale por (horas)', 'Depois disso, sem resposta, ela encerra. Máximo 24 (janela do WhatsApp).', 'number', 'min="1" max="24"') ?>
   <?= cfCampo('csat_wa_comentario_min', 'Esperar o comentário por (minutos)', 'Depois disso a pesquisa encerra sem comentário.', 'number', 'min="5" max="240"') ?>
   <?= cfCampo('csat_wa_etiqueta_pesquisa', 'Etiqueta enquanto a pesquisa está aberta', 'Entra quando a pesquisa sai e sai quando termina. Use nas regras da Guta e das automações para ignorar respostas da pesquisa. Vazio = sem etiqueta.') ?>
