@@ -165,28 +165,38 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql` e `sql/08_csat_whatsapp_config.sql`.
 
+Padrão (tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
 Conversa resolvida -> "Olá, {nome}! Seu atendimento com {agente} foi concluído. Como foi esse atendimento?"
                       [😊 Bom] [😐 Regular] [😞 Ruim]
-  Bom            -> "Que bom! Obrigado pela avaliação 💙" (fim)
-  Regular / Ruim -> lista: Demorou para responder · Não resolveu · Explicação confusa ·
-                           Fui mal atendido · Erro/lentidão no sistema · Outro motivo
-                 -> "Se quiser, conte em uma mensagem o que aconteceu." (comentário opcional)
+  nota > "pedir motivo até" -> agradecimento (ou pedido de comentário, se "em todas as notas")
+  nota baixa                -> lista de motivos -> pedido de comentário
 ```
+- **Opções de nota**: uma por linha, `Texto|nota 1–5`. Até 3 = botões (20 caracteres); 4 a 10 = lista (24).
+- **Motivos**: um por linha; `|sistema` não conta na nota do atendente, `|outro` pede para o cliente escrever. Vazio = sem motivo.
+- **Comentário**: só nas notas baixas, em todas, ou nunca.
+- **Textos**: agradecimentos, pergunta do motivo, botões das listas, pedidos de comentário, lembrete.
+- **Prazos**: lembrete, validade (até 24 h) e espera do comentário.
+- Configuração com problema (ex.: título longo) aparece em vermelho no painel e a pesquisa **não dispara** até corrigir.
 
-- **Gravação**: Bom = 5, Regular = 3, Ruim = 1. Na conta da auditoria a nota entra em `espelho.csat` com id negativo
-  e daí em todos os indicadores, na fila de notas baixas e nos alertas. Motivo "Erro/lentidão no sistema" fica **sem atendente**
-  (não pesa na nota dele). Cada conversa ganha uma nota interna com o resultado.
-- **Reabertura**: a resposta do cliente reabre a conversa no Chatwoot. O módulo resolve de novo e grava esses eventos como
-  `csat_wa_status`, que não contam como reabertura. Se o cliente escrever outra coisa no lugar de escolher a nota, a pesquisa
-  para (`interrompida`) e a conversa segue normal com a equipe.
-- **Não envia** quando o atendente encerrou por falta de interação (última mensagem da equipe e silêncio ≥ `qa_min_inatividade`), dá para desligar.
-- **Agendador**: um lembrete (padrão 3 h, dentro da janela de 24 h), encerra pesquisas sem resposta em 24 h e confere se as conversas
-  reabertas pela resposta foram resolvidas de novo.
-- **Envio**: `chatwoot` (mensagem `input_select` pela API; em caixa da API oficial vira botões até 3 opções e lista com 4+)
-  ou `uazapi` (`POST /send/menu`, header `token`). Nos dois casos a resposta chega pelo `message_created` do Chatwoot.
+### Conversa: não reabrir pela pesquisa, mas não prender pedido novo
+- Resposta da pesquisa (botão, item da lista, comentário) → a conversa é **resolvida de novo** e os eventos viram `csat_wa_status`
+  (não contam como reabertura).
+- Mensagem que **não** é resposta (texto no lugar da nota, mensagem depois da pesquisa terminar) → a pesquisa para e a conversa
+  **fica aberta** com a equipe.
+- Texto livre no lugar do motivo → vira comentário e a conversa fica aberta.
+- Comentário → configurável: *auto* (padrão: resolve, mas fica aberta se tiver "?" ou palavras como "preciso", "não consigo"),
+  *sempre resolve* ou *sempre fica aberta*.
+- **Etiqueta `pesquisa_csat`** enquanto a pesquisa está aberta: use nas regras da Guta, bots e automações do iTalk para ignorar
+  essas mensagens. Sai sozinha quando a pesquisa termina.
+- A resposta é reconhecida pelo texto do botão, pelo id (`csat_ruim`, `csat_m_nao_resolveu`) ou pelo formato que a uazapi
+  repassa ao Chatwoot (`✅ 😞 Ruim (id csat_ruim)`, com a pergunta citada antes).
+
+Na conta da auditoria a nota entra em `espelho.csat` com id negativo (indicadores, fila de notas baixas e alertas).
+Motivo "sistema" fica sem atendente. Cada conversa ganha uma nota interna com o resultado.
+Não envia quando o atendente encerrou por falta de interação (configurável). Envio pelo Chatwoot (`input_select`) ou pela uazapi (`/send/menu`).
 
 ### Testar numa outra conta antes da conta 3
 1. No iTalk, na conta de teste: crie a etiqueta `teste_csat`, deixe o CSAT nativo da caixa **desligado** e cadastre um webhook

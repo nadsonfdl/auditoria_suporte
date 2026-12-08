@@ -32,10 +32,10 @@ function cfCampo($k, $rotulo, $ajuda = '', $tipo = 'text', $extra = '')
          . '<input id="f_' . h($k) . '" class="campo" type="' . $tipo . '" name="' . h($k) . '" value="' . h(conf($k)) . '" ' . $extra . '>'
          . ($ajuda ? '<small>' . $ajuda . '</small>' : '') . '</div>';
 }
-function cfTexto($k, $rotulo, $ajuda = '')
+function cfTexto($k, $rotulo, $ajuda = '', $linhas = 2)
 {
     return '<div class="campo-cf largo"><label for="f_' . h($k) . '">' . h($rotulo) . '</label>'
-         . '<textarea id="f_' . h($k) . '" class="campo" name="' . h($k) . '" rows="2">' . h(conf($k)) . '</textarea>'
+         . '<textarea id="f_' . h($k) . '" class="campo" name="' . h($k) . '" rows="' . (int)$linhas . '">' . h(conf($k)) . '</textarea>'
          . ($ajuda ? '<small>' . $ajuda . '</small>' : '') . '</div>';
 }
 function cfSegredo($k, $rotulo, $ajuda = '')
@@ -100,6 +100,8 @@ $status = array(
 .campo-cf .campo{width:100%;max-width:none}
 .campo-cf input.campo{background-image:none;padding-right:11px}
 .campo-cf textarea.campo{background-image:none;padding:8px 11px;resize:vertical;font-family:var(--sans)}
+.sub-cf{grid-column:1/-1;margin:10px 0 -4px;font-size:13px;font-weight:600;color:var(--tinta-2);border-top:1px solid var(--linha,rgba(127,127,127,.2));padding-top:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--linha,rgba(127,127,127,.3));font-size:12px;margin:3px 2px 0 0}
 .campo-cf small{display:block;color:var(--tinta-3);font-size:12px;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
 .campo-cf .limpar{display:inline-flex;gap:5px;align-items:center;font-weight:400;font-size:12px;color:var(--tinta-3);margin-top:4px}
 .ok-tag{font-size:11px;font-weight:600;color:#0a6b3c;background:#e6f4e8;padding:1px 7px;border-radius:999px;margin-left:4px}
@@ -294,26 +296,59 @@ cfCabFim('csat_wa_ativo'); ?>
     <?= cfCampo('csat_wa_uazapi_url', 'Server URL da uazapi', 'Ex.: https://suaempresa.uazapi.com', 'url') ?>
     <?= cfSegredo('csat_wa_uazapi_token', 'Token da instância') ?>
   </div>
-  <?= cfTexto('csat_wa_texto', 'Pergunta', 'Use {nome} para o primeiro nome do cliente e {agente} para o nome do atendente. Os botões são fixos: 😊 Bom, 😐 Regular e 😞 Ruim.') ?>
-  <?= cfCampo('csat_wa_lembrete_horas', 'Lembrete depois de (horas)', 'Um lembrete se o cliente não responder. 0 = sem lembrete. Sempre dentro da janela de 24h do WhatsApp.', 'number', 'min="0" max="20"') ?>
-  <?= cfCampo('csat_wa_comentario_min', 'Esperar o comentário por (minutos)', 'Depois do motivo, quanto tempo a próxima mensagem do cliente conta como comentário.', 'number', 'min="5" max="240"') ?>
+  <h4 class="sub-cf">Perguntas</h4>
+  <?= cfTexto('csat_wa_texto', 'Pergunta inicial', 'Use {nome} (primeiro nome do cliente) e {agente} (nome do atendente).') ?>
+  <?= cfTexto('csat_wa_notas', 'Opções de nota', 'Uma por linha: <code>Texto do botão|nota de 1 a 5</code>. Até 3 opções viram botões (até 20 caracteres cada); de 4 a 10 viram lista (até 24).', 4) ?>
+  <?= cfCampo('csat_wa_motivo_ate', 'Pedir o motivo quando a nota for até', 'Com 😊 5 · 😐 3 · 😞 1, o valor 3 pede motivo para Regular e Ruim.', 'number', 'min="1" max="5"') ?>
+  <?= cfTexto('csat_wa_motivos', 'Motivos', 'Um por linha (até 10, até 24 caracteres). Marque <code>|sistema</code> para não contar na nota do atendente e <code>|outro</code> para pedir que o cliente escreva. Deixe vazio para não perguntar o motivo.', 6) ?>
+  <?= cfSelect('csat_wa_comentario', 'Pedir comentário', array('baixas' => 'Só nas notas baixas (depois do motivo)', 'todas' => 'Em todas as notas', 'nunca' => 'Nunca (só no motivo "outro")')) ?>
+  <?= cfSelect('csat_wa_apos_comentario', 'Depois do comentário, a conversa', array('auto' => 'Resolve, mas fica aberta se parecer pedido novo', 'resolver' => 'Sempre resolve de novo', 'aberta' => 'Sempre fica aberta com a equipe')) ?>
+  <?= cfTexto('csat_wa_palavras_pedido', 'Palavras que indicam pedido novo', 'Para a opção automática: comentário com "?" ou com uma destas palavras deixa a conversa aberta. Separe por vírgula.') ?>
+
+  <h4 class="sub-cf">Mensagens</h4>
+  <?= cfTexto('csat_wa_txt_obrigado', 'Agradecimento (nota boa)') ?>
+  <?= cfTexto('csat_wa_txt_motivos', 'Pergunta do motivo') ?>
+  <?= cfCampo('csat_wa_txt_lista_botao', 'Botão que abre a lista de motivos', 'Até 20 caracteres. Na API oficial o Chatwoot usa o texto padrão dele.') ?>
+  <?= cfCampo('csat_wa_txt_lista_nota', 'Botão que abre a lista de notas', 'Só quando houver 4 ou mais opções de nota. Até 20 caracteres.') ?>
+  <?= cfTexto('csat_wa_txt_comentario', 'Pedido de comentário (nota baixa)') ?>
+  <?= cfTexto('csat_wa_txt_comentario_bom', 'Pedido de comentário (nota boa)', 'Só quando "Pedir comentário" = em todas as notas.') ?>
+  <?= cfTexto('csat_wa_txt_outro', 'Pedido de texto (motivo "outro")') ?>
+  <?= cfTexto('csat_wa_txt_final', 'Agradecimento final') ?>
+  <?= cfTexto('csat_wa_txt_lembrete', 'Lembrete', 'Aceita {nome} e {agente}. Reenvia os mesmos botões.') ?>
+
+  <h4 class="sub-cf">Prazos e conversa</h4>
+  <?= cfCampo('csat_wa_lembrete_horas', 'Lembrete depois de (horas)', '0 = sem lembrete.', 'number', 'min="0" max="23"') ?>
+  <?= cfCampo('csat_wa_validade_horas', 'Pesquisa vale por (horas)', 'Depois disso, sem resposta, ela encerra. Máximo 24 (janela do WhatsApp).', 'number', 'min="1" max="24"') ?>
+  <?= cfCampo('csat_wa_comentario_min', 'Esperar o comentário por (minutos)', 'Depois disso a pesquisa encerra sem comentário.', 'number', 'min="5" max="240"') ?>
+  <?= cfCampo('csat_wa_etiqueta_pesquisa', 'Etiqueta enquanto a pesquisa está aberta', 'Entra quando a pesquisa sai e sai quando termina. Use nas regras da Guta e das automações para ignorar respostas da pesquisa. Vazio = sem etiqueta.') ?>
   <?= cfSegredo('csat_wa_webhook_secret', 'Secret do webhook da conta de teste', 'Opcional. Só para a conta de teste; a conta da auditoria usa o webhook_secret do config.php.') ?>
   <div class="linha-chaves"><?= cfChave('csat_wa_pular_inatividade', 'Não enviar quando o atendente encerrou por falta de interação do cliente') ?></div>
   <p class="prov-nota" style="grid-column:1/-1">No webhook dessa conta no iTalk, marque também o evento <b>message_created</b>: é por ele que chegam as respostas.</p>
+  <?php $cwProb = csatWaProblemas(); if ($cwProb): ?>
+    <div class="falha" style="grid-column:1/-1"><b>A pesquisa não dispara enquanto isto não for corrigido:</b><br><?= implode('<br>', array_map('h', $cwProb)) ?></div>
+  <?php endif; ?>
+  <div class="prov-nota" style="grid-column:1/-1">
+    <b>Prévia</b><br>
+    <?php $pvNotas = csatWaNotas(); $pvMot = csatWaMotivos(); $pvTxt = csatWaTextos(); $pvAte = (int)csatWaConf('csat_wa_motivo_ate'); ?>
+    1. <?= h(csatWaTextoPergunta(array('contato_nome' => 'Maria Souza', 'agente_nome' => 'Ana Paula'), conf('csat_wa_texto'))) ?>
+       <br>&nbsp;&nbsp;&nbsp;<?php foreach ($pvNotas as $n) { echo '<span class="pill">' . h($n['titulo']) . ' · ' . (int)$n['rating'] . '</span> '; } ?>
+       <?= count($pvNotas) <= 3 ? '(botões)' : '(lista)' ?>
+    <br>2. Nota até <?= $pvAte ?>: <?= $pvMot ? h($pvTxt['motivos']) . ' → ' . h(implode(' · ', array_map(function ($m) { return $m['titulo'] . ($m['sistema'] ? ' [sistema]' : '') . ($m['outro'] ? ' [escreve]' : ''); }, $pvMot))) : 'sem pergunta de motivo' ?>
+    <br>3. Nota acima de <?= $pvAte ?>: <?= csatWaConf('csat_wa_comentario') === 'todas' ? h($pvTxt['comentario_bom']) : h($pvTxt['obrigado']) ?>
+  </div>
 <?php cfFim(cfTeste('testar_csat_wa', 'Enviar pesquisa agora', 'nº da conversa')); ?>
 <?php $cr = $CSAT_WA['resumo']; if ($cr || $CSAT_WA['ultimas']): ?>
   <div class="painel" style="margin:-8px 0 16px;overflow-x:auto">
     <?php if ($cr): ?><p class="leg" style="margin:0 0 10px">Conta <?= (int)$cwConta ?>: <?= num($cr['enviadas']) ?> enviadas, <?= num($cr['respondidas']) ?> respondidas (<?= h($cr['taxa_resposta_pct'] !== null ? str_replace('.', ',', $cr['taxa_resposta_pct']) . '%' : '—') ?>)
-      · 😊 <?= num($cr['bom']) ?> · 😐 <?= num($cr['regular']) ?> · 😞 <?= num($cr['ruim']) ?> · <?= num($cr['com_comentario']) ?> com comentário<?= $cr['erros'] ? ' · <span style="color:var(--vermelho-2)">' . num($cr['erros']) . ' com erro</span>' : '' ?></p><?php endif; ?>
+      · notas 4–5: <?= num($cr['bom']) ?> · nota 3: <?= num($cr['regular']) ?> · notas 1–2: <?= num($cr['ruim']) ?> · <?= num($cr['com_comentario']) ?> com comentário<?= $cr['erros'] ? ' · <span style="color:var(--vermelho-2)">' . num($cr['erros']) . ' com erro</span>' : '' ?></p><?php endif; ?>
     <table class="log"><thead><tr><th>Enviada</th><th>Conversa</th><th>Cliente</th><th>Atendente</th><th>Etapa</th><th>Nota</th><th>Motivo / comentário</th></tr></thead><tbody>
     <?php $ETAPAS = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário', 'concluida' => 'concluída',
                           'sem_resposta' => 'sem resposta', 'interrompida' => 'cliente mudou de assunto', 'erro' => 'erro no envio');
-          $NOTAS = csatWaNotas();
           foreach ($CSAT_WA['ultimas'] as $r): ?>
       <tr><td style="white-space:nowrap"><?= date('d/m H:i', strtotime($r['enviado_em'])) ?></td>
         <td><?= (int)$r['conversation_id'] ?></td><td><?= h($r['contato_nome']) ?></td><td><?= h($r['agente_nome']) ?></td>
         <td><?= h(isset($ETAPAS[$r['etapa']]) ? $ETAPAS[$r['etapa']] : $r['etapa']) ?><?= $r['erro'] ? '<br><span class="falha">' . h($r['erro']) . '</span>' : '' ?></td>
-        <td style="white-space:nowrap"><?= $r['nota'] && isset($NOTAS[$r['nota']]) ? h($NOTAS[$r['nota']]['titulo']) : '—' ?></td>
+        <td style="white-space:nowrap"><?= $r['rating'] !== null ? h($r['nota_titulo'] ? $r['nota_titulo'] : $r['nota']) . ' · ' . (int)$r['rating'] : '—' ?></td>
         <td><?= h($r['motivo']) ?><?= $r['comentario'] ? '<br><span style="color:var(--tinta-2)">“' . h($r['comentario']) . '”</span>' : '' ?></td></tr>
     <?php endforeach; ?>
     </tbody></table>

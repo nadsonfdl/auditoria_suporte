@@ -185,6 +185,10 @@ $CHAVES_CONFIG = array(
     'csat_wa_ativo' => 'b', 'csat_wa_conta_id' => 't', 'csat_wa_api_token' => 's', 'csat_wa_webhook_secret' => 's', 'csat_wa_caixas' => 't',
     'csat_wa_etiqueta' => 't', 'csat_wa_envio' => 't', 'csat_wa_uazapi_url' => 't', 'csat_wa_uazapi_token' => 's', 'csat_wa_texto' => 't',
     'csat_wa_pular_inatividade' => 'b', 'csat_wa_lembrete_horas' => 'n', 'csat_wa_comentario_min' => 'n',
+    'csat_wa_notas' => 't', 'csat_wa_motivo_ate' => 'n', 'csat_wa_motivos' => 't', 'csat_wa_comentario' => 't', 'csat_wa_apos_comentario' => 't',
+    'csat_wa_palavras_pedido' => 't', 'csat_wa_etiqueta_pesquisa' => 't', 'csat_wa_validade_horas' => 'n',
+    'csat_wa_txt_obrigado' => 't', 'csat_wa_txt_motivos' => 't', 'csat_wa_txt_lista_botao' => 't', 'csat_wa_txt_lista_nota' => 't', 'csat_wa_txt_comentario' => 't',
+    'csat_wa_txt_comentario_bom' => 't', 'csat_wa_txt_outro' => 't', 'csat_wa_txt_final' => 't', 'csat_wa_txt_lembrete' => 't',
 );
 
 // ---------------------------------------------------------------- ações (POST)
