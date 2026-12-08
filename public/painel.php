@@ -151,7 +151,7 @@ if (empty($_SESSION['usuario'])) {
 $USUARIO = $_SESSION['usuario'];
 $ADMINS  = cfg('painel_admins');
 $ADMIN   = !is_array($ADMINS) || !$ADMINS || in_array($USUARIO, $ADMINS, true);   // sem lista de admins, todos administram
-$PAGINAS = array('visao', 'qualidade', 'conversas', 'atendentes', 'fila', 'config');
+$PAGINAS = array('visao', 'qualidade', 'conversas', 'pesquisa', 'atendentes', 'fila', 'config');
 $pagina  = isset($_GET['p']) && in_array($_GET['p'], $PAGINAS, true) ? $_GET['p'] : 'visao';
 if ($pagina === 'config' && !$ADMIN) {
     $pagina = 'visao';
@@ -412,6 +412,14 @@ unset($_SESSION['flash']);
 // ---------------------------------------------------------------- dados
 $F     = lerFiltros();
 
+// ---------------------------------------------------------------- planilha das respostas da pesquisa no WhatsApp
+if ($pagina === 'pesquisa' && isset($_GET['csv']) && tabelaExiste('auditoria.csat_whatsapp')) {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="pesquisa_satisfacao_' . $F['ini'] . '_a_' . $F['fim'] . '.csv"');
+    csvPesquisa($F);
+    exit;
+}
+
 // ---------------------------------------------------------------- planilha das conversas auditadas (com link do iTalk)
 if ($pagina === 'conversas' && isset($_GET['csv'])) {
     header('Content-Type: text/csv; charset=utf-8');
@@ -479,6 +487,11 @@ if ($pagina === 'visao') {
         $sg  = serieGuta($F);
     }
     $TEMAS = confLigado('temas_ativo') ? temasAbertos(6) : array();
+    $PQV = null;                                    // resumo da pesquisa no WhatsApp
+    if (tabelaExiste('auditoria.vw_painel_pesquisa')) {
+        $PQV = kpisPesquisa($F, $F['ini'], $F['fim'], $corte);
+        $PQV['motivos'] = (int)$PQV['enviadas'] > 0 ? array_slice(motivosPesquisa($F), 0, 5) : array();
+    }
 
     $taxaRes  = taxa($kc['resolvidas'], $kc['conversas']);
     $taxaResA = taxa($kca['resolvidas'], $kca['conversas']);
@@ -490,6 +503,24 @@ if ($pagina === 'visao') {
     $maxCalor = 0;
     foreach ($calor as $linha) {
         $maxCalor = max($maxCalor, max($linha));
+    }
+}
+if ($pagina === 'pesquisa') {
+    $PQ_OK = tabelaExiste('auditoria.csat_whatsapp') && tabelaExiste('auditoria.vw_painel_pesquisa');
+    if ($PQ_OK) {
+        $PQ_SO   = isset($_GET['so']) && in_array($_GET['so'], array('baixas', 'comentarios'), true) ? $_GET['so'] : '';
+        $kp      = kpisPesquisa($F, $F['ini'], $F['fim'], $corte);
+        $kpa     = kpisPesquisa($F, $F['ant_ini'], $F['ant_fim'], $corte);
+        $sp      = seriePesquisa($F);
+        $distP   = distribuicaoPesquisa($F);
+        $motP    = motivosPesquisa($F);
+        $atP     = pesquisaPorAtendente($F, $corte);
+        $respP   = respostasPesquisa($F, $PQ_SO, $corte, 40);
+        $MOT_CFG = csatWaMotivos();
+        $MOT_SIS = array();                         // motivos que vieram marcados como sistema (mesmo se a configuração mudou depois)
+        foreach (q("SELECT DISTINCT motivo FROM auditoria.csat_whatsapp WHERE motivo_sistema AND motivo IS NOT NULL AND position(';' in motivo) = 0") as $x) {
+            $MOT_SIS[] = $x['motivo'];
+        }
     }
 }
 if ($pagina === 'atendentes') {

@@ -881,3 +881,120 @@ function aplicarSql()
     $up->execute(array('sql_aplicado_em', date('Y-m-d H:i:s')));
     return $res;
 }
+
+// ---------------------------------------------------------------- tela Pesquisa (pesquisa no WhatsApp)
+
+/** WHERE da tela Pesquisa: filtros comuns + só a conta da auditoria (a conta de teste não aparece) */
+function wherePesquisa($F, $ini, $fim, &$p)
+{
+    $w = where($F, $ini, $fim, $p);
+    $p[] = (int)cfg('account_id');
+    return $w . ' AND conta_id = ?';
+}
+
+function kpisPesquisa($F, $ini, $fim, $corte)
+{
+    $p = array($corte);
+    $w = wherePesquisa($F, $ini, $fim, $p);
+    return q1("SELECT count(*) FILTER (WHERE etapa <> 'erro') AS enviadas,
+                      count(*) FILTER (WHERE rating IS NOT NULL) AS respondidas,
+                      count(*) FILTER (WHERE rating >= 4) AS satisfeitos,
+                      count(*) FILTER (WHERE rating <= ?) AS baixas,
+                      round(avg(rating), 2) AS media,
+                      count(*) FILTER (WHERE comentario IS NOT NULL) AS comentarios,
+                      count(*) FILTER (WHERE nota_origem LIKE 'texto%') AS escritas,
+                      count(*) FILTER (WHERE motivo IS NOT NULL) AS com_motivo,
+                      count(*) FILTER (WHERE motivo_sistema) AS sistema,
+                      count(*) FILTER (WHERE etapa = 'sem_resposta') AS sem_resposta,
+                      count(*) FILTER (WHERE etapa = 'interrompida') AS interrompidas,
+                      count(*) FILTER (WHERE etapa IN ('nota', 'motivo', 'comentario')) AS em_andamento,
+                      count(*) FILTER (WHERE etapa = 'erro') AS erros,
+                      count(*) FILTER (WHERE rating IS NOT NULL AND teve_lembrete) AS pelo_lembrete
+               FROM auditoria.vw_painel_pesquisa WHERE $w", $p);
+}
+
+function seriePesquisa($F)
+{
+    $g = $F['grao'];
+    $p = array();
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    return q("SELECT $g::text AS b, count(*) FILTER (WHERE etapa <> 'erro') AS enviadas, count(rating) AS respondidas,
+                     round(100.0 * count(*) FILTER (WHERE rating >= 4) / NULLIF(count(rating), 0), 1) AS pct_satisfeitos
+              FROM auditoria.vw_painel_pesquisa WHERE $w GROUP BY 1 ORDER BY 1", $p);
+}
+
+function distribuicaoPesquisa($F)
+{
+    $p = array();
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    return q("SELECT COALESCE(nota_titulo, nota) AS titulo, rating, count(*) AS n,
+                     count(*) FILTER (WHERE nota_origem LIKE 'texto%') AS escritas
+              FROM auditoria.vw_painel_pesquisa WHERE $w AND rating IS NOT NULL
+              GROUP BY 1, 2 ORDER BY 2 DESC, 3 DESC", $p);
+}
+
+/** Motivos declarados pelo cliente (um atendimento pode ter mais de um: "A; B") */
+function motivosPesquisa($F)
+{
+    $p = array();
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    return q("SELECT trim(m) AS motivo, count(*) AS n
+              FROM auditoria.vw_painel_pesquisa, unnest(string_to_array(motivo, ';')) AS m
+              WHERE $w AND motivo IS NOT NULL AND trim(m) <> '' GROUP BY 1 ORDER BY 2 DESC", $p);
+}
+
+function pesquisaPorAtendente($F, $corte)
+{
+    $p = array($corte);
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    return q("SELECT assignee_id AS id, COALESCE(atendente, max(agente_nome), 'Sem atendente') AS atendente,
+                     count(*) FILTER (WHERE etapa <> 'erro') AS enviadas, count(rating) AS respondidas,
+                     round(100.0 * count(rating) / NULLIF(count(*) FILTER (WHERE etapa <> 'erro'), 0), 1) AS taxa,
+                     round(100.0 * count(*) FILTER (WHERE rating >= 4) / NULLIF(count(rating), 0), 1) AS pct_satisfeitos,
+                     round(avg(rating), 2) AS media,
+                     count(*) FILTER (WHERE rating <= ? AND NOT motivo_sistema) AS baixas,
+                     count(*) FILTER (WHERE motivo_sistema) AS sistema,
+                     mode() WITHIN GROUP (ORDER BY split_part(motivo, ';', 1)) FILTER (WHERE motivo IS NOT NULL AND NOT motivo_sistema) AS motivo
+              FROM auditoria.vw_painel_pesquisa WHERE $w GROUP BY assignee_id, atendente
+              ORDER BY enviadas DESC", $p);
+}
+
+/** Respostas com motivo ou comentário, mais recentes primeiro. $so = 'baixas' | 'comentarios' | '' */
+function respostasPesquisa($F, $so, $corte, $lim = 40)
+{
+    $p = array();
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    if ($so === 'baixas') {
+        $w .= ' AND rating <= ' . (int)$corte;
+    } elseif ($so === 'comentarios') {
+        $w .= ' AND comentario IS NOT NULL';
+    } else {
+        $w .= ' AND (comentario IS NOT NULL OR motivo IS NOT NULL)';
+    }
+    return q("SELECT * FROM auditoria.vw_painel_pesquisa WHERE $w AND rating IS NOT NULL
+              ORDER BY respondido_em DESC NULLS LAST LIMIT " . (int)$lim, $p);
+}
+
+function csvPesquisa($F)
+{
+    $p = array();
+    $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
+    $rows = q("SELECT * FROM auditoria.vw_painel_pesquisa WHERE $w ORDER BY enviado_em", $p);
+    $base = rtrim(conf('italk_url'), '/') . '/app/accounts/' . (int)cfg('account_id') . '/conversations/';
+    $ETAPA = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário', 'concluida' => 'concluída',
+                   'sem_resposta' => 'sem resposta', 'interrompida' => 'cliente mudou de assunto', 'erro' => 'erro no envio');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, array('Enviada em', 'Respondida em', 'Conversa', 'Link', 'Cliente', 'Atendente', 'Situação', 'Nota', 'Nota (1-5)', 'Como respondeu',
+                        'Motivo', 'Problema do sistema', 'Comentário'), ';');
+    foreach ($rows as $r) {
+        fputcsv($out, array(
+            date('d/m/Y H:i', strtotime($r['enviado_em'])), $r['respondido_em'] ? date('d/m/Y H:i', strtotime($r['respondido_em'])) : '',
+            $r['conversation_id'], $base . (int)$r['conversation_id'], $r['contato_nome'], $r['atendente'] ? $r['atendente'] : $r['agente_nome'],
+            isset($ETAPA[$r['etapa']]) ? $ETAPA[$r['etapa']] : $r['etapa'], $r['nota_titulo'], $r['rating'],
+            $r['rating'] === null ? '' : (strpos((string)$r['nota_origem'], 'texto') === 0 ? 'escreveu' : 'botão'),
+            $r['motivo'], ($r['motivo_sistema'] === true || $r['motivo_sistema'] === 't') ? 'sim' : '', $r['comentario'],
+        ), ';');
+    }
+    fclose($out);
+}

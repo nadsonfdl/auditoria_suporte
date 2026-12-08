@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql` e `sql/09_csat_whatsapp_texto.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql` e `sql/10_painel_pesquisa.sql`.
 
 Padrão (tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -208,6 +208,20 @@ se o cliente escolher outro motivo da lista, ele é somado ao primeiro ("Não re
 Na conta da auditoria a nota entra em `espelho.csat` com id negativo (indicadores, fila de notas baixas e alertas).
 Motivo "sistema" fica sem atendente. Cada conversa ganha uma nota interna com o resultado.
 Não envia quando o atendente encerrou por falta de interação (configurável). Envio pelo Chatwoot (`input_select`) ou pela uazapi (`/send/menu`).
+
+### Onde ver os resultados: tela "Pesquisa" do painel
+Tudo o que a pesquisa coleta aparece no painel, com os mesmos filtros das outras telas (período, atendente, time, caixa).
+Só a conta da auditoria aparece; a conta de teste nunca entra.
+- **Indicadores**: enviadas, taxa de resposta, % satisfeitos (meta 85%), nota média, notas baixas (e quantas por problema do
+  sistema), comentários e notas escritas — com comparação ao período anterior.
+- **Como os clientes avaliaram** (cada opção) e **O que o cliente apontou** (motivos, com os de sistema em destaque).
+- **Respostas por dia/semana** e **O que aconteceu com as pesquisas** (respondidas, depois do lembrete, sem resposta,
+  mudaram de assunto, em andamento, erro).
+- **Por atendente**: enviadas, respondidas, taxa, satisfeitos, média, notas baixas sem contar sistema, motivo mais citado.
+- **O que os clientes disseram**: cada resposta com motivo/comentário e link para o iTalk; filtros "só notas baixas" e
+  "só com comentário"; planilha com todas as respostas (`?p=pesquisa&csv=1`).
+- No **Diagnóstico**, o bloco "O que os clientes responderam" resume a pesquisa e leva para a tela.
+- As notas continuam entrando no CSAT, no ranking de **Atendentes** e na **Auditoria CSAT** (fila de notas baixas), como antes.
 
 ### Testar numa outra conta antes da conta 3
 1. No iTalk, na conta de teste: crie a etiqueta `teste_csat`, deixe o CSAT nativo da caixa **desligado** e cadastre um webhook

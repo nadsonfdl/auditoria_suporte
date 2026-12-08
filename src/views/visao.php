@@ -288,6 +288,36 @@ $lacuna = array(
 </div>
 
 
+<?php if (!empty($PQV) && (int)$PQV['enviadas'] > 0): $pqTaxa = taxa($PQV['respondidas'], $PQV['enviadas']); $pqSat = taxa($PQV['satisfeitos'], $PQV['respondidas']); ?>
+<div class="titulo-secao">
+  <h2>O que os clientes responderam</h2>
+  <p>Pesquisa de satisfação com botões no WhatsApp, enviada quando a conversa é resolvida.</p>
+</div>
+<div class="grade">
+  <div class="painel c4">
+    <h3 class="cab-painel">Pesquisa no WhatsApp <?= explica('pq_taxa') ?></h3><p class="leg"><?= num($PQV['enviadas']) ?> pesquisas enviadas</p>
+    <div class="big-num"><?= pct($pqTaxa, 0) ?></div>
+    <div class="baixo-num"><span class="delta neutro">responderam (<?= num($PQV['respondidas']) ?>)</span></div>
+    <div class="mini-linhas">
+      <div><span>Satisfeitos (nota 4 ou 5)</span><b><?= pct($pqSat, 0) ?></b></div>
+      <div><span>Notas baixas</span><b><?= num($PQV['baixas']) ?><?= (int)$PQV['sistema'] ? ' · ' . num($PQV['sistema']) . ' do sistema' : '' ?></b></div>
+      <div><span>Com comentário</span><b><?= num($PQV['comentarios']) ?></b></div>
+    </div>
+  </div>
+  <div class="painel c8">
+    <h3 class="cab-painel">O que o cliente apontou <?= explica('pq_motivos') ?></h3><p class="leg">Motivos escolhidos pelo próprio cliente nas notas baixas</p>
+    <?php if ($PQV['motivos']): $mx = (int)$PQV['motivos'][0]['n']; ?>
+      <div class="hbar">
+        <?php foreach ($PQV['motivos'] as $x): ?>
+          <div class="t"><?= h($x['motivo']) ?></div><div class="b"><i style="width:<?= round(100 * $x['n'] / $mx, 1) ?>%;background:var(--vermelho)"></i></div><div class="n"><?= num($x['n']) ?></div>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?><div class="vazio">Nenhum motivo informado no período.</div><?php endif; ?>
+    <p style="margin:14px 0 0"><a href="<?= h(url(array('p' => 'pesquisa'))) ?>">Ver a pesquisa completa: por atendente e comentários</a></p>
+  </div>
+</div>
+<?php endif; ?>
+
 <?php if ($TEMAS): ?>
 <div class="painel" id="temas" style="margin-top:16px">
   <h3 class="cab-painel">Problemas recorrentes de produto <?= explica('temas') ?></h3><p class="leg">Reclamações que se repetem e apontam para o sistema, agrupadas pela IA</p>
