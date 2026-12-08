@@ -884,11 +884,20 @@ function aplicarSql()
 
 // ---------------------------------------------------------------- tela Pesquisa (pesquisa no WhatsApp)
 
-/** WHERE da tela Pesquisa: filtros comuns + só a conta da auditoria (a conta de teste não aparece) */
+/**
+ * Conta mostrada na tela Pesquisa: a conta onde a pesquisa está rodando (Configurações > Pesquisa no WhatsApp).
+ * Em teste (outra conta) a tela mostra os dados do teste com aviso; o CSAT, os Atendentes e a fila seguem só com a conta da auditoria.
+ */
+function contaPesquisa()
+{
+    return function_exists('csatWaConta') ? csatWaConta() : (int)cfg('account_id');
+}
+
+/** WHERE da tela Pesquisa: filtros comuns + a conta da pesquisa */
 function wherePesquisa($F, $ini, $fim, &$p)
 {
     $w = where($F, $ini, $fim, $p);
-    $p[] = (int)cfg('account_id');
+    $p[] = contaPesquisa();
     return $w . ' AND conta_id = ?';
 }
 
@@ -999,7 +1008,7 @@ function csvPesquisa($F)
     $p = array();
     $w = wherePesquisa($F, $F['ini'], $F['fim'], $p);
     $rows = q("SELECT * FROM auditoria.vw_painel_pesquisa WHERE $w ORDER BY enviado_em", $p);
-    $base = rtrim(conf('italk_url'), '/') . '/app/accounts/' . (int)cfg('account_id') . '/conversations/';
+    $base = rtrim(conf('italk_url'), '/') . '/app/accounts/' . contaPesquisa() . '/conversations/';
     $ETAPA = array('nota' => 'aguardando nota', 'motivo' => 'aguardando motivo', 'comentario' => 'aguardando comentário',
                    'nota2' => 'aguardando nota do sistema', 'motivo2' => 'aguardando motivo do sistema', 'comentario2' => 'aguardando comentário do sistema', 'concluida' => 'concluída',
                    'sem_resposta' => 'sem resposta', 'interrompida' => 'cliente mudou de assunto', 'erro' => 'erro no envio');

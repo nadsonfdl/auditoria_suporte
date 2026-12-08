@@ -491,7 +491,7 @@ if ($pagina === 'visao') {
     }
     $TEMAS = confLigado('temas_ativo') ? temasAbertos(6) : array();
     $PQV = null;                                    // resumo da pesquisa no WhatsApp
-    if (tabelaExiste('auditoria.vw_painel_pesquisa')) {
+    if (tabelaExiste('auditoria.vw_painel_pesquisa') && contaPesquisa() === (int)cfg('account_id')) {   // teste em outra conta não entra no Diagnóstico
         $PQV = kpisPesquisa($F, $F['ini'], $F['fim'], $corte);
         $PQV['motivos'] = (int)$PQV['enviadas'] > 0 ? array_slice(motivosPesquisa($F), 0, 5) : array();
         $PQV['motivos2'] = (int)$PQV['respondidas2'] > 0 ? array_slice(motivosPesquisa($F, 'motivo2'), 0, 4) : array();
@@ -524,7 +524,7 @@ if ($pagina === 'pesquisa') {
         $respP   = respostasPesquisa($F, $PQ_SO, $corte, 40);
         $MOT_CFG = csatWaMotivos();
         $MOT_SIS = array();                         // motivos que vieram marcados como sistema (mesmo se a configuração mudou depois)
-        foreach (q("SELECT DISTINCT motivo FROM auditoria.csat_whatsapp WHERE motivo_sistema AND motivo IS NOT NULL AND position(';' in motivo) = 0") as $x) {
+        foreach (q("SELECT DISTINCT motivo FROM auditoria.csat_whatsapp WHERE conta_id = ? AND motivo_sistema AND motivo IS NOT NULL AND position(';' in motivo) = 0", array(contaPesquisa())) as $x) {
             $MOT_SIS[] = $x['motivo'];
         }
     }

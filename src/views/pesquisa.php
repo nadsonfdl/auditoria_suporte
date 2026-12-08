@@ -21,7 +21,7 @@ $ehSistema = function ($titulo) use ($MOT_CFG, $MOT_SIS) {
     return in_array($titulo, $MOT_SIS, true);       // marcado como sistema quando foi respondido
 };
 $linkItalk = function ($conv) {
-    return rtrim(conf('italk_url'), '/') . '/app/accounts/' . (int)cfg('account_id') . '/conversations/' . (int)$conv;
+    return rtrim(conf('italk_url'), '/') . '/app/accounts/' . contaPesquisa() . '/conversations/' . (int)$conv;
 };
 $totResp = max(1, (int)$kp['respondidas']);
 ?>
@@ -73,6 +73,13 @@ table.pq tr:last-child td{border-bottom:0}
 .tag.sis{background:var(--ambar-claro);color:var(--ambar)}
 </style>
 
+<?php if (contaPesquisa() !== (int)cfg('account_id')): ?>
+  <div class="painel" style="background:var(--ambar-claro);border-color:#f0d9a8;margin-bottom:16px;padding:14px 18px">
+    <b>Modo teste:</b> mostrando a pesquisa da conta <?= contaPesquisa() ?> do iTalk, configurada em
+    <?= $ADMIN ? '<a href="?p=config#csat_wa">Configurações &gt; Pesquisa no WhatsApp</a>' : 'Configurações' ?>.
+    Esses dados <b>não</b> entram no CSAT, no ranking de Atendentes nem na Auditoria CSAT. Os filtros de atendente e time valem só para a conta <?= (int)cfg('account_id') ?>.
+  </div>
+<?php endif; ?>
 <?php if ((int)$kp['enviadas'] === 0 && (int)$kp['erros'] === 0): ?>
   <div class="painel"><div class="vazio">Nenhuma pesquisa enviada no período<?= confLigado('csat_wa_ativo') ? '.' : '. A pesquisa no WhatsApp está desligada' . ($ADMIN ? ' (<a href="?p=config#csat_wa">Configurações</a>).' : '.') ?></div></div>
 <?php return; endif; ?>
