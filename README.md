@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql`, `sql/12_csat_whatsapp_segunda_pergunta.sql` e `sql/13_csat_whatsapp_conversa_adiada.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql`, `sql/12_csat_whatsapp_segunda_pergunta.sql`, `sql/13_csat_whatsapp_conversa_adiada.sql` e `sql/14_csat_whatsapp_sem_preso.sql`.
 
 Padrão (modelo da supervisora; tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -212,6 +212,23 @@ cair na conversa avaliada, a auditoria deixa a conversa **adiada** (*snoozed*) e
 "Pendente" não serve: a regra 121 "REABRIR PENDENTES" do iTalk reabre na hora (testado em 09/12).
 Configurável em "Enquanto a pesquisa está aberta, a conversa fica": adiada | resolvida.
 Durante a validade, um assunto novo do mesmo cliente entra nessa conversa (reaberta) em vez de abrir outra: use validade curta.
+
+**Nada fica preso** (cada caso testado):
+| Situação | O que acontece |
+|---|---|
+| Cliente escreve um assunto (não é nota) | Pesquisa para, conversa **aberta**, mensagem repassada para a Guta sem a etiqueta |
+| Nota + pedido ("foi ótimo, mas preciso de…") | Nota gravada, conversa aberta, repasse para a Guta |
+| Comentário com cara de pedido ("?", "preciso", "não consigo"…) | Basta a IA **ou** as palavras-chave acharem pedido: vai para o atendimento |
+| Texto que não é nota na 2ª pergunta | Vira comentário só sem sinal de pedido; senão, atendimento |
+| Áudio, foto ou figurinha no meio | Atendimento (a nota já dada fica) |
+| "Não", "não, obrigado", "nada"… no comentário | Não vira comentário; a pesquisa segue/encerra |
+| Atendente escreve na conversa com pesquisa aberta | Pesquisa sai do caminho, conversa volta para **aberta** |
+| Webhook falhou / mensagem não tratada | Agendador (5 min) acha a conversa aberta, trata a mensagem e adia de novo |
+| Atendente reabriu sem o cliente escrever | Agendador tira a pesquisa do caminho; conversa fica aberta com a equipe |
+| Mesma mensagem chega duas vezes | Tratada uma vez só (`ultima_msg_id`) |
+| Ninguém responde | Na validade a conversa é resolvida; adiamento tem folga de 12 h |
+
+Repasse para a Guta: "Repassar pedidos para a Guta" (`csat_wa_repassar_url`, URL do webhook "IA Guta"; secret opcional para a assinatura).
 
 **Guta**: enquanto a pesquisa está aberta a conversa tem a etiqueta `pesquisa_csat`. No `ia_suporte`, no início do
 tratamento de `message_created` da triagem, ignore conversas com essa etiqueta:

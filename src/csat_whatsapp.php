@@ -445,6 +445,76 @@ function csatWaJuntarComentario($row, $texto)
     return mb_cortar($atual !== '' ? $atual . "\n" . $texto : $texto, 2000);
 }
 
+/** "não", "não, obrigado", "nada", "tudo certo"…: o cliente recusou o comentário */
+function csatWaRecusaComentario($texto)
+{
+    $n = csatWaNormalizar($texto);
+    if ($n === '') {
+        return false;
+    }
+    $lista = array('nao', 'n', 'nao obrigado', 'nao obrigada', 'nao obg', 'nao precisa', 'nao tenho', 'nao tenho nada', 'nada',
+                   'nada a declarar', 'sem comentario', 'sem comentarios', 'obrigado', 'obrigada', 'obg', 'valeu', 'ok', 'okay',
+                   'tudo certo', 'so isso', 'e isso', 'tudo bem', 'nao nao', 'nao valeu', 'ta bom', 'ta otimo', 'beleza', 'blz');
+    return in_array($n, $lista, true) || (bool)preg_match('/^(nao|n)( (obrigad[oa]|obg|valeu|precisa|tenho|nada))*$/', $n);
+}
+
+/** Mensagem de saída escrita por um atendente (não pela pesquisa) */
+function csatWaMensagemDeAtendente($p)
+{
+    if (g($p, 'sender.type') !== 'user' && g($p, 'sender_type') !== 'User') {
+        return false;
+    }
+    if (conf('csat_wa_envio', 'chatwoot') === 'uazapi') {
+        return true;                                   // a pesquisa sai pela uazapi: no Chatwoot, saída é do atendente
+    }
+    // no envio pelo Chatwoot, as mensagens da própria pesquisa também são de saída: ignora os textos dela
+    $n = csatWaNormalizar(g($p, 'content', ''));
+    $nossos = array_merge(array_values(csatWaTextos(1)), array_values(csatWaTextos(2)), array(conf('csat_wa_texto'), csatWaConf('csat_wa_p2_texto')));
+    foreach ($nossos as $t) {
+        $t = csatWaNormalizar(preg_replace('/\{[a-z]+\}/', '', (string)$t));
+        if ($t !== '' && ($n === $t || strpos($n, $t) !== false || strpos($t, $n) !== false)) {
+            return false;
+        }
+    }
+    return g($p, 'content_type') !== 'input_select';
+}
+
+/**
+ * Repassa a mensagem do cliente para a Guta (webhook dela), sem a etiqueta pesquisa_csat, para que ela
+ * trate como atendimento normal. Configurável: csat_wa_repassar_url (+ secret opcional, para a assinatura do Chatwoot).
+ */
+function csatWaRepassar($p)
+{
+    $url = trim((string)conf('csat_wa_repassar_url'));
+    if ($url === '' || !is_array($p)) {
+        return;
+    }
+    $etq = trim((string)conf('csat_wa_etiqueta_pesquisa'));
+    foreach (array('labels') as $k) {
+        if (isset($p[$k]) && is_array($p[$k])) {
+            $p[$k] = array_values(array_diff($p[$k], array($etq)));
+        }
+    }
+    if (isset($p['conversation']['labels']) && is_array($p['conversation']['labels'])) {
+        $p['conversation']['labels'] = array_values(array_diff($p['conversation']['labels'], array($etq)));
+    }
+    $corpo = json_encode($p);
+    $cab = array('Content-Type: application/json', 'X-Auditoria-Repasse: csat_wa');
+    $secret = (string)conf('csat_wa_repassar_secret');
+    if ($secret !== '') {
+        $ts = (string)time();
+        $cab[] = 'X-Chatwoot-Timestamp: ' . $ts;
+        $cab[] = 'X-Chatwoot-Signature: sha256=' . hash_hmac('sha256', $ts . '.' . $corpo, $secret);
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_POSTFIELDS => $corpo, CURLOPT_HTTPHEADER => $cab,
+                                 CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5));
+    curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    csatWaLog('repasse para a Guta, conversa ' . (int)g($p, 'conversation.id') . ': HTTP ' . $code);
+}
+
 /**
  * Etiqueta enquanto a pesquisa está aberta (ex.: pesquisa_csat). Serve para a Guta, bots e
  * automações do iTalk ignorarem as respostas da pesquisa. Sai quando a pesquisa termina.
@@ -657,11 +727,12 @@ function csatWaStatusAlvo($row)
     return csatWaConf('csat_wa_conversa_durante') === 'adiada' && in_array($row['etapa'], csatWaEtapasAbertas(), true) ? 'snoozed' : 'resolved';
 }
 
-/** Até quando a conversa fica adiada: validade da pesquisa + 2 h de folga (o agendador resolve antes) */
+/** Até quando a conversa fica adiada: validade + 12 h de folga (o agendador resolve na validade; a folga evita a conversa
+ *  voltar sozinha para a caixa de entrada se o agendador atrasar). Mensagem do cliente sempre tira do adiamento. */
 function csatWaAdiarAte($row)
 {
     $val = max(1, min(24, (int)csatWaConf('csat_wa_validade_horas')));
-    return strtotime($row['enviado_em']) + ($val + 2) * 3600;
+    return strtotime($row['enviado_em']) + ($val + 12) * 3600;
 }
 
 /** Leva a conversa ao status alvo (adiada ou resolvida). Retorna true se mudou ou já estava. */
@@ -711,9 +782,13 @@ function csatWaTentarResolver($id)
  * O cliente trouxe um pedido novo: a conversa volta para a equipe. A última reabertura deixa de ser "da pesquisa"
  * (conta como reabertura normal) e o espelho volta a mostrar a conversa aberta.
  */
-function csatWaDevolverConversa($row)
+function csatWaDevolverConversa($row, $repassar = true)
 {
     csatWaAtualizar($row['id'], array('reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
+    if ($repassar && !empty($GLOBALS['csat_wa_payload'])) {
+        csatWaRepassar($GLOBALS['csat_wa_payload']);   // a Guta trata a mensagem como atendimento normal
+        $GLOBALS['csat_wa_payload'] = null;
+    }
     if ((int)$row['conta_id'] !== (int)cfg('account_id')) {
         return;
     }
@@ -932,7 +1007,9 @@ function csatWaAoMensagem($p)
         return;
     }
     $tipo = g($p, 'message_type');
-    if (!($tipo === 'incoming' || $tipo === 0 || $tipo === '0') || g($p, 'private') === true) {
+    $entrada = $tipo === 'incoming' || $tipo === 0 || $tipo === '0';
+    $saida = $tipo === 'outgoing' || $tipo === 1 || $tipo === '1';
+    if (g($p, 'private') === true || (!$entrada && !$saida)) {
         return;
     }
     $conv = (int)g($p, 'conversation.display_id', g($p, 'conversation.id'));
@@ -940,6 +1017,26 @@ function csatWaAoMensagem($p)
     if (!$row) {
         return;
     }
+    if ($saida) {
+        // um atendente escreveu ao cliente com a pesquisa aberta: a conversa voltou a ser atendimento. A pesquisa sai do caminho.
+        if (in_array($row['etapa'], csatWaEtapasAbertas(), true) && csatWaMensagemDeAtendente($p)) {
+            csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'erro' => 'atendente retomou a conversa'));
+            csatWaEtiquetar($row, false);
+            csatWaDevolverConversa(csatWaRecarregar($row), false);
+            csatWaAplicarStatus($row, 'open');            // se estava adiada, volta para a caixa de entrada
+        }
+        return;
+    }
+    // a mesma mensagem nunca é tratada duas vezes (webhook repetido ou conferência do agendador)
+    $mid = (int)g($p, 'id', 0);
+    if ($mid > 0) {
+        $st = db()->prepare("UPDATE auditoria.csat_whatsapp SET ultima_msg_id = ? WHERE id = ? AND (ultima_msg_id IS NULL OR ultima_msg_id < ?)");
+        $st->execute(array($mid, (int)$row['id'], $mid));
+        if ($st->rowCount() === 0) {
+            return;
+        }
+    }
+    $GLOBALS['csat_wa_payload'] = $p;                   // para repassar à Guta se for pedido de verdade
     $texto = trim((string)g($p, 'content', ''));
 
     // pesquisa já terminou: mensagem nova do cliente é pedido de verdade. A conversa fica aberta.
@@ -972,12 +1069,16 @@ function csatWaAoMensagem($p)
                     return;
                 }
                 if ($texto === '') {
+                    csatWaFinalizar($row, false);           // áudio/foto no lugar da nota do sistema: atendimento
                     return;
                 }
-                // 2ª pergunta: o texto vira comentário sobre o sistema; se for pedido, fica com a equipe
-                csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, 2), $c['comentario_em'] => 'now()'));
-                csatWaGravarCsat($row['id']);
-                csatWaFinalizar(csatWaRecarregar($row), !($i && $i['pedido']), ($i && $i['pedido']) ? '' : $txt['final']);
+                // 2ª pergunta: o texto vira comentário sobre o sistema; com qualquer sinal de pedido, vai para o atendimento
+                $pedido = ($i && $i['pedido']) || csatWaPareceNovoPedido($texto);
+                if (!csatWaRecusaComentario($texto)) {
+                    csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, 2), $c['comentario_em'] => 'now()'));
+                    csatWaGravarCsat($row['id']);
+                }
+                csatWaFinalizar(csatWaRecarregar($row), !$pedido, $pedido ? '' : $txt['final']);
                 return;
             }
             $k = $i['opcao'];
@@ -1023,7 +1124,9 @@ function csatWaAoMensagem($p)
         $k = csatWaCasar($texto, $motivos);
         if ($k === null) {
             if ($texto === '') {
-                return;                                      // anexo/figurinha: espera a escolha
+                // áudio, foto, figurinha: a pesquisa não entende; vai para o atendimento (a nota já dada fica)
+                csatWaFinalizar($row, false);
+                return;
             }
             // escreveu em vez de escolher: a IA tenta achar o motivo no texto
             $i = csatWaInterpretar($row, $texto, 'motivo', $q);
@@ -1064,6 +1167,8 @@ function csatWaAoMensagem($p)
 
     // etapa comentario / comentario2
     if ($texto === '') {
+        // áudio, foto, figurinha no lugar do comentário: vai para o atendimento ouvir/ver
+        csatWaFinalizar($row, false);
         return;
     }
     // escolheu outro motivo na lista (que ainda está na tela): soma o motivo e continua esperando o comentário
@@ -1082,15 +1187,25 @@ function csatWaAoMensagem($p)
         csatWaReresolver(csatWaRecarregar($row));
         return;
     }
+    if (csatWaRecusaComentario($texto)) {
+        // "não, obrigado": não é comentário, segue o fluxo
+        if ($q === 1 && csatWaP2Ativa()) {
+            csatWaProxima($row, 1);
+        } else {
+            csatWaFinalizar($row, true, $txt['final']);
+        }
+        return;
+    }
     csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, $q), $c['comentario_em'] => 'now()'));
     csatWaGravarCsat($row['id']);
     $row = csatWaRecarregar($row);
-    // comentário com cara de pedido novo: a pesquisa para e a conversa fica com a equipe
+    // comentário com cara de pedido novo: a pesquisa para e a conversa vai para o atendimento.
+    // Na dúvida, vai para o atendimento: basta a IA OU as palavras-chave acharem pedido.
     $apos = csatWaConf('csat_wa_apos_comentario');          // auto | resolver | aberta
     $novoPedido = false;
     if ($apos === 'auto') {
         $i = csatWaConf('csat_wa_texto_livre') === 'ia' ? csatWaInterpretar($row, $texto, 'comentario', $q) : null;
-        $novoPedido = $i ? $i['pedido'] : csatWaPareceNovoPedido($texto);
+        $novoPedido = ($i && $i['pedido']) || csatWaPareceNovoPedido($texto);
     }
     if ($novoPedido) {
         csatWaFinalizar($row, false, $txt['final']);
@@ -1118,6 +1233,9 @@ function processarCsatWhatsapp()
         $n['resolvidas']++;
     }
     db()->query("UPDATE auditoria.csat_whatsapp SET resolver_pendente = false WHERE resolver_pendente AND reresolver_ate <= now()");
+
+    // rede de segurança: conversa aberta com pesquisa pendurada (mensagem não tratada ou atendente retomou)
+    $n['conferidas_abertas'] = csatWaConferirAbertas();
 
     // validade da pesquisa: no máximo 24h (janela do WhatsApp para mensagem sem template)
     $val = max(1, min(24, (int)csatWaConf('csat_wa_validade_horas')));
@@ -1155,7 +1273,54 @@ function processarCsatWhatsapp()
     }
     csatWaCorrigirEspelho();
 
-    return $n['lembretes'] . ' lembrete(s), ' . $n['encerradas'] . ' encerrada(s), ' . $n['resolvidas'] . ' conferida(s)';
+    return $n['lembretes'] . ' lembrete(s), ' . $n['encerradas'] . ' encerrada(s), ' . $n['resolvidas'] . ' conferida(s), '
+         . $n['conferidas_abertas'] . ' aberta(s) com pesquisa resolvida(s)';
+}
+
+/**
+ * Rede de segurança (agendador): conversa com pesquisa aberta que está ABERTA no iTalk há alguns minutos.
+ *  - Mensagem do cliente que não foi tratada (webhook falhou): trata agora.
+ *  - Sem mensagem nova do cliente: alguém reabriu para atender. A pesquisa sai do caminho e a conversa fica com a equipe.
+ * Nenhuma conversa fica adiada com assunto do cliente esperando, nem pesquisa aberta numa conversa em atendimento.
+ */
+function csatWaConferirAbertas()
+{
+    $n = 0;
+    $rows = q("SELECT * FROM auditoria.csat_whatsapp WHERE conta_id = ? AND etapa IN " . csatWaEtapasSql() . "
+               AND COALESCE(ultima_interacao_em, enviado_em) < now() - interval '3 minutes'
+               AND NOT (resolver_pendente AND reresolver_ate > now())      -- ainda tentando adiar de novo: não é reabertura
+               ORDER BY id LIMIT 50", array(csatWaConta()));
+    foreach ($rows as $row) {
+        list($c, $conv) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'], null);
+        $status = g($conv, 'status', g($conv, 'payload.status'));
+        if ($c !== 200 || $status !== 'open') {
+            continue;                                   // adiada/resolvida: tudo certo
+        }
+        list($c2, $ms) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'] . '/messages', null);
+        $lista = (array)g($ms, 'payload', array());
+        $desde = strtotime($row['enviado_em']);
+        $novas = array();
+        foreach ($lista as $m) {
+            $tipo = g($m, 'message_type');
+            if (($tipo === 0 || $tipo === '0' || $tipo === 'incoming') && !g($m, 'private') && (int)g($m, 'created_at', 0) >= $desde
+                && (int)g($m, 'id', 0) > (int)$row['ultima_msg_id']) {
+                $novas[] = $m;
+            }
+        }
+        if ($novas) {
+            foreach ($novas as $m) {                    // trata na ordem, como se tivessem chegado pelo webhook
+                csatWaAoMensagem(array('event' => 'message_created', 'account' => array('id' => (int)$row['conta_id']), 'id' => (int)g($m, 'id'),
+                    'message_type' => 'incoming', 'private' => false, 'content' => (string)g($m, 'content', ''), 'sender' => g($m, 'sender'),
+                    'conversation' => array('id' => (int)$row['conversation_id'], 'labels' => g($conv, 'labels', array()), 'inbox_id' => g($conv, 'inbox_id'))));
+            }
+        } else {
+            csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'erro' => 'conversa reaberta sem resposta da pesquisa'));
+            csatWaEtiquetar($row, false);
+            csatWaDevolverConversa(csatWaRecarregar($row), false);
+        }
+        $n++;
+    }
+    return $n;
 }
 
 /** Teste pelo painel: busca a conversa na API e envia a pesquisa agora */
