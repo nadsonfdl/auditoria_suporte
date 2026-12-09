@@ -619,7 +619,7 @@ function csatWaEnviarTexto($row, $texto)
 }
 
 /** Nota interna na conversa (só a equipe vê) com o resultado da pesquisa */
-function csatWaNotaPrivada($row)
+function csatWaNotaPrivada($row, $obs = '')
 {
     $t = '📊 Pesquisa de satisfação' . "\n" . 'Atendimento: ' . ($row['rating'] !== null ? $row['nota_titulo'] . ' (' . (int)$row['rating'] . ' de 5)' : 'sem nota');
     if ($row['motivo']) {
@@ -636,6 +636,9 @@ function csatWaNotaPrivada($row)
         if ($row['comentario2']) {
             $t .= "\nComentário (sistema): " . $row['comentario2'];
         }
+    }
+    if ($obs !== '') {
+        $t .= "\n" . $obs;
     }
     csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/messages',
         array('content' => $t, 'message_type' => 'outgoing', 'private' => true));
@@ -944,7 +947,7 @@ function csatWaFinalizar($row, $resolver, $texto = '')
         csatWaEnviarTexto($row, $texto);
     }
     $row = csatWaRecarregar($row);
-    csatWaNotaPrivada($row);
+    csatWaNotaPrivada($row, $resolver ? '' : '↩️ O cliente mandou uma mensagem que não é resposta da pesquisa: a conversa voltou para o atendimento.');
     csatWaEtiquetar($row, false);
     if ($resolver) {
         csatWaReresolver($row);
@@ -1087,7 +1090,7 @@ function csatWaAoMensagem($p)
                 }
                 // 2ª pergunta: o texto vira comentário sobre o sistema; com qualquer sinal de pedido, vai para o atendimento
                 $pedido = ($i && $i['pedido']) || csatWaPareceNovoPedido($texto);
-                if (!csatWaRecusaComentario($texto)) {
+                if (!$pedido && !csatWaRecusaComentario($texto)) {      // pedido não é comentário: vai só para o atendimento
                     csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, 2), $c['comentario_em'] => 'now()'));
                     csatWaGravarCsat($row['id']);
                 }
