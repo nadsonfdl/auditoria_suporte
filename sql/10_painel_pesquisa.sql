@@ -3,7 +3,10 @@
 -- mesmos filtros das outras telas (dia, atendente, time, caixa). Idempotente.
 -- A conta é filtrada no PHP (só a conta da auditoria aparece no painel).
 -- =====================================================================
-CREATE OR REPLACE VIEW auditoria.vw_painel_pesquisa AS
+-- DROP antes: o sql/12 acrescenta colunas a esta view, e o atualizar.sh reaplica todos os arquivos em ordem
+-- (CREATE OR REPLACE não consegue "tirar" as colunas do 12). O 12 recria a versão completa logo depois.
+DROP VIEW IF EXISTS auditoria.vw_painel_pesquisa;
+CREATE VIEW auditoria.vw_painel_pesquisa AS
 SELECT w.id, w.conta_id, w.conversation_id, w.contato_nome, w.agente_nome,
        w.etapa, w.nota, w.nota_titulo, w.rating, w.nota_origem, w.motivo, w.motivo_sistema, w.comentario,
        w.enviado_em  AT TIME ZONE 'America/Sao_Paulo'                           AS enviado_em,

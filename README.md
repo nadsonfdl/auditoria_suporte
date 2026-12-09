@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql` e `sql/12_csat_whatsapp_segunda_pergunta.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql`, `sql/12_csat_whatsapp_segunda_pergunta.sql` e `sql/13_csat_whatsapp_conversa_adiada.sql`.
 
 Padrão (modelo da supervisora; tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -201,6 +201,26 @@ Configurável em "Se o cliente escrever em vez de clicar" (`csat_wa_texto_livre`
 - **Desligado**: qualquer texto no lugar da nota encerra a pesquisa e fica com a equipe.
 A tabela do painel mostra "escrita (IA)" ou "escrita (palavras)" nas notas que vieram de texto. Na etapa do comentário,
 se o cliente escolher outro motivo da lista, ele é somado ao primeiro ("Não resolveu; Erro/lentidão no sistema").
+
+### Conversa adiada enquanto a pesquisa está aberta (padrão)
+Na caixa do suporte (conta 3) cada mensagem depois de "resolvida" abre uma **conversa nova** (integração uazapi). Para a resposta
+cair na conversa avaliada, a auditoria deixa a conversa **adiada** (*snoozed*) enquanto a pesquisa estiver aberta:
+- atendente resolve → pesquisa sai → conversa adiada (some da caixa de entrada, conta como resolvida nos indicadores);
+- cliente responde → a integração reabre **a mesma conversa** → a auditoria processa e adia de novo;
+- pesquisa termina ou vence (validade) → a conversa é resolvida de vez;
+- pedido novo no meio (ou logo depois) → a conversa fica aberta com a equipe e a reabertura conta normalmente.
+"Pendente" não serve: a regra 121 "REABRIR PENDENTES" do iTalk reabre na hora (testado em 09/12).
+Configurável em "Enquanto a pesquisa está aberta, a conversa fica": adiada | resolvida.
+Durante a validade, um assunto novo do mesmo cliente entra nessa conversa (reaberta) em vez de abrir outra: use validade curta.
+
+**Guta**: enquanto a pesquisa está aberta a conversa tem a etiqueta `pesquisa_csat`. No `ia_suporte`, no início do
+tratamento de `message_created` da triagem, ignore conversas com essa etiqueta:
+```php
+$labels = webhook_primeiro_valor($payload, array('conversation.labels', 'labels'));
+if (is_array($labels) && in_array('pesquisa_csat', $labels, true)) {
+    return;   // resposta da pesquisa de satisfação: quem trata é a auditoria
+}
+```
 
 ### Conversa: não reabrir pela pesquisa, mas não prender pedido novo
 - Resposta da pesquisa (botão, item da lista, comentário) → a conversa é **resolvida de novo** e os eventos viram `csat_wa_status`

@@ -82,6 +82,9 @@ try {
                        VALUES (?, ?, ?, ?)")
             ->execute(array($daPesquisa ? 'csat_wa_status' : $evento, (int)$p['id'], g($p, 'status'), j($payload)));
         salvarConversa($p, true);
+        if ($daPesquisa) {
+            csatWaCorrigirEspelho();       // adiada/reaberta pela pesquisa continua resolvida nos indicadores
+        }
     }
 
     // Pesquisa de satisfação pelo WhatsApp (erros aqui não derrubam o espelho)
