@@ -335,6 +335,10 @@ cfCabFim('csat_wa_ativo'); ?>
 
   <h4 class="sub-cf">Prazos e conversa</h4>
   <?= cfCampo('csat_wa_lembrete_horas', 'Lembrete depois de (horas)', '0 = sem lembrete.', 'number', 'min="0" max="23"') ?>
+  <?= cfSelect('csat_wa_conversa_durante', 'Enquanto a pesquisa está aberta, a conversa fica', array(
+      'adiada' => 'Adiada (a resposta cai na mesma conversa, sem criar conversa nova)',
+      'resolvida' => 'Resolvida (em caixas que criam conversa nova, a resposta abre outra conversa)'),
+      'Adiada: some da caixa de entrada da equipe e volta como resolvida quando a pesquisa termina ou vence. Nos indicadores conta como resolvida desde que o atendente resolveu. Não use "pendente": a regra de reabrir pendentes do iTalk reabre na hora.') ?>
   <?= cfCampo('csat_wa_intervalo_horas', 'Intervalo mínimo entre pesquisas (horas)', 'Uma pesquisa por atendimento. Se o mesmo cliente tiver outro atendimento resolvido antes desse tempo, não recebe outra. 0 = sem limite.', 'number', 'min="0" max="72" step="0.5"') ?>
   <?= cfCampo('csat_wa_validade_horas', 'Pesquisa vale por (horas)', 'Depois disso, sem resposta, ela encerra. Máximo 24 (janela do WhatsApp).', 'number', 'min="1" max="24"') ?>
   <?= cfCampo('csat_wa_comentario_min', 'Esperar o comentário por (minutos)', 'Depois disso a pesquisa encerra sem comentário.', 'number', 'min="5" max="240"') ?>

@@ -73,6 +73,7 @@ function csatWaPadroes()
         'csat_wa_validade_horas'  => '24',
         'csat_wa_texto_livre'     => 'ia',
         'csat_wa_intervalo_horas' => '2',
+        'csat_wa_conversa_durante' => 'adiada',
     );
 }
 
@@ -632,7 +633,7 @@ function csatWaGravarCsat($id)
  * A resposta reabriu a conversa: marca os eventos desde o envio como da pesquisa e resolve de novo.
  * Se o Chatwoot ainda não tiver reaberto, o agendador tenta de novo nos próximos minutos.
  */
-function csatWaReresolver($row)
+function csatWaReresolver($row, $esperar = true)
 {
     csatWaAtualizar($row['id'], array('reresolver_ate' => gmdate('c', time() + 600), 'resolver_pendente' => true, 'ultima_interacao_em' => 'now()'));
     if ((int)$row['conta_id'] === (int)cfg('account_id')) {
@@ -640,8 +641,46 @@ function csatWaReresolver($row)
                        WHERE conversation_id = ? AND evento = 'conversation_status_changed' AND recebido_em > ?::timestamptz")
             ->execute(array((int)$row['conversation_id'], $row['enviado_em']));
     }
-    usleep(1500000);                               // dá tempo do Chatwoot reabrir
+    if ($esperar) {
+        usleep(1500000);                           // dá tempo do Chatwoot reabrir
+    }
     csatWaTentarResolver($row['id']);
+}
+
+/**
+ * Status em que a conversa deve ficar agora:
+ *  - pesquisa aberta + modo "adiada": snoozed (a resposta do cliente cai na mesma conversa, sem criar outra)
+ *  - senão: resolved
+ */
+function csatWaStatusAlvo($row)
+{
+    return csatWaConf('csat_wa_conversa_durante') === 'adiada' && in_array($row['etapa'], csatWaEtapasAbertas(), true) ? 'snoozed' : 'resolved';
+}
+
+/** Até quando a conversa fica adiada: validade da pesquisa + 2 h de folga (o agendador resolve antes) */
+function csatWaAdiarAte($row)
+{
+    $val = max(1, min(24, (int)csatWaConf('csat_wa_validade_horas')));
+    return strtotime($row['enviado_em']) + ($val + 2) * 3600;
+}
+
+/** Leva a conversa ao status alvo (adiada ou resolvida). Retorna true se mudou ou já estava. */
+function csatWaAplicarStatus($row, $alvo)
+{
+    list($c, $conv) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'], null);
+    $status = g($conv, 'status', g($conv, 'payload.status'));
+    if ($c !== 200 || $status === null) {
+        return false;
+    }
+    if ($status === $alvo) {
+        return true;
+    }
+    $corpo = array('status' => $alvo);
+    if ($alvo === 'snoozed') {
+        $corpo['snoozed_until'] = csatWaAdiarAte($row);
+    }
+    list($c2) = csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/toggle_status', $corpo);
+    return $c2 >= 200 && $c2 < 300;
 }
 
 function csatWaTentarResolver($id)
@@ -654,12 +693,53 @@ function csatWaTentarResolver($id)
     }
     list($c, $conv) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'], null);
     $status = g($conv, 'status', g($conv, 'payload.status'));
-    if ($c === 200 && $status !== null && $status !== 'resolved') {
-        list($c2) = csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/toggle_status', array('status' => 'resolved'));
+    $alvo = csatWaStatusAlvo($row);
+    if ($c === 200 && $status !== null && $status !== $alvo) {
+        $corpo = array('status' => $alvo);
+        if ($alvo === 'snoozed') {
+            $corpo['snoozed_until'] = csatWaAdiarAte($row);
+        }
+        list($c2) = csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/toggle_status', $corpo);
         if ($c2 >= 200 && $c2 < 300) {
             csatWaAtualizar($row['id'], array('resolver_pendente' => false));
         }
     }
+    csatWaCorrigirEspelho();
+}
+
+/**
+ * O cliente trouxe um pedido novo: a conversa volta para a equipe. A última reabertura deixa de ser "da pesquisa"
+ * (conta como reabertura normal) e o espelho volta a mostrar a conversa aberta.
+ */
+function csatWaDevolverConversa($row)
+{
+    csatWaAtualizar($row['id'], array('reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
+    if ((int)$row['conta_id'] !== (int)cfg('account_id')) {
+        return;
+    }
+    db()->prepare("UPDATE auditoria.webhook_eventos SET evento = 'conversation_status_changed'
+                   WHERE id = (SELECT id FROM auditoria.webhook_eventos
+                               WHERE conversation_id = ? AND evento = 'csat_wa_status' AND status = 'open' AND recebido_em > ?::timestamptz
+                               ORDER BY id DESC LIMIT 1)")
+        ->execute(array((int)$row['conversation_id'], $row['enviado_em']));
+    db()->prepare("UPDATE espelho.conversations SET status = 'open' WHERE id = ? AND status = 'resolved'")
+        ->execute(array((int)$row['conversation_id']));
+}
+
+/**
+ * Na conta da auditoria, a conversa com pesquisa em andamento (adiada ou reaberta só pela resposta) conta como
+ * resolvida no espelho, desde a resolução do atendente. Corrige o que o webhook ou o sync gravarem no meio.
+ */
+function csatWaCorrigirEspelho()
+{
+    if (csatWaConta() !== (int)cfg('account_id')) {
+        return;
+    }
+    db()->exec("UPDATE espelho.conversations c SET status = 'resolved'
+                FROM auditoria.csat_whatsapp w
+                WHERE w.conta_id = " . (int)cfg('account_id') . " AND w.conversation_id = c.id
+                  AND (w.etapa IN " . csatWaEtapasSql() . " OR w.reresolver_ate > now())
+                  AND c.status IN ('snoozed', 'open', 'pending')");
 }
 
 // ---------------------------------------------------------------- eventos
@@ -726,6 +806,10 @@ function csatWaIniciar($p, $forcar = false)
         return array(false, $erro);
     }
     csatWaEtiquetar($row, true);
+    if (csatWaConf('csat_wa_conversa_durante') === 'adiada') {
+        // a conversa fica adiada enquanto a pesquisa estiver aberta: a resposta cai nela, sem criar conversa nova
+        csatWaReresolver($row, false);
+    }
     return array(true, 'pesquisa enviada');
 }
 
@@ -777,7 +861,7 @@ function csatWaFinalizar($row, $resolver, $texto = '')
     if ($resolver) {
         csatWaReresolver($row);
     } else {
-        csatWaAtualizar($row['id'], array('reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
+        csatWaDevolverConversa(csatWaRecarregar($row));      // pedido novo: fica aberta com a equipe
     }
 }
 
@@ -861,7 +945,7 @@ function csatWaAoMensagem($p)
     // pesquisa já terminou: mensagem nova do cliente é pedido de verdade. A conversa fica aberta.
     if (!in_array($row['etapa'], csatWaEtapasAbertas(), true)) {
         if ($row['reresolver_ate'] !== null) {
-            csatWaAtualizar($row['id'], array('reresolver_ate' => null, 'resolver_pendente' => false));
+            csatWaDevolverConversa($row);
         }
         return;
     }
@@ -882,8 +966,9 @@ function csatWaAoMensagem($p)
             if (!$i || !$i['avaliacao']) {
                 if ($q === 1) {
                     // não é avaliação: é atendimento. A pesquisa para e a conversa segue aberta com a equipe.
-                    csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'reresolver_ate' => null, 'resolver_pendente' => false, 'ultima_interacao_em' => 'now()'));
+                    csatWaAtualizar($row['id'], array('etapa' => 'interrompida'));
                     csatWaEtiquetar($row, false);
+                    csatWaDevolverConversa(csatWaRecarregar($row));
                     return;
                 }
                 if ($texto === '') {
@@ -1063,8 +1148,12 @@ function processarCsatWhatsapp()
             csatWaNotaPrivada(csatWaRecarregar($r));
         }
         csatWaEtiquetar($r, false);
+        if (csatWaConf('csat_wa_conversa_durante') === 'adiada') {
+            csatWaReresolver(csatWaRecarregar($r), false);   // estava adiada: resolve de vez
+        }
         $n['encerradas']++;
     }
+    csatWaCorrigirEspelho();
 
     return $n['lembretes'] . ' lembrete(s), ' . $n['encerradas'] . ' encerrada(s), ' . $n['resolvidas'] . ' conferida(s)';
 }
