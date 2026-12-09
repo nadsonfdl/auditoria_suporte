@@ -75,7 +75,8 @@ try {
         }
     }
 
-    if ($contaAuditoria && in_array($evento, $eventosConversa, true) && isset($p['id'])) {
+    if ($contaAuditoria && in_array($evento, $eventosConversa, true) && isset($p['id'])
+        && !telefoneDeTeste(g($p, 'meta.sender.phone_number'))) {      // número de teste: fora dos relatórios
         $payload = $p;
         unset($payload['messages']);
         db()->prepare("INSERT INTO auditoria.webhook_eventos (evento, conversation_id, status, payload)

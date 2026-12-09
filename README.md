@@ -213,6 +213,8 @@ cair na conversa avaliada, a auditoria deixa a conversa **adiada** (*snoozed*) e
 Configurável em "Enquanto a pesquisa está aberta, a conversa fica": adiada | resolvida.
 Durante a validade, um assunto novo do mesmo cliente entra nessa conversa (reaberta) em vez de abrir outra: use validade curta.
 
+**Telefones de teste** (Configurações → Pesquisa no WhatsApp): a pesquisa funciona para esses números, mas as conversas, eventos e notas deles não entram em nenhum relatório (nem pelo webhook, nem pelo sync). Para apagar o que entrou antes do cadastro: `php bin/limpar_testes.php` (mostra) e `php bin/limpar_testes.php --apagar` (apaga; pesquisa em andamento fica). Só mexe no banco da auditoria, nunca no iTalk.
+
 **Nada fica preso** (cada caso testado):
 | Situação | O que acontece |
 |---|---|

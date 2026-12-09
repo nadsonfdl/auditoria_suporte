@@ -94,6 +94,9 @@ function sincronizarCsat()
 
         db()->beginTransaction();
         foreach ($itens as $r) {
+            if (telefoneDeTeste(g($r, 'contact.phone_number'))) {
+                continue;                              // número de teste: fora dos relatórios
+            }
             $contato = salvarContato(g($r, 'contact'));
             if ($contato === null) {
                 $contato = g($r, 'contact_id');

@@ -767,8 +767,8 @@ function csatWaGravarCsat($id)
     $st = db()->prepare("SELECT * FROM auditoria.csat_whatsapp WHERE id = ?");
     $st->execute(array((int)$id));
     $r = $st->fetch();
-    if (!$r || $r['rating'] === null || (int)$r['conta_id'] !== (int)cfg('account_id')) {
-        return;
+    if (!$r || $r['rating'] === null || (int)$r['conta_id'] !== (int)cfg('account_id') || telefoneDeTeste($r['telefone'])) {
+        return;                                        // número de teste: a pesquisa roda, mas a nota não entra no CSAT
     }
     $sistema  = $r['motivo_sistema'] === true || $r['motivo_sistema'] === 't';
     $feedback = trim(($r['motivo'] ? 'Motivo: ' . $r['motivo'] : '') . ($r['motivo'] && $r['comentario'] ? ' — ' : '') . (string)$r['comentario']);
