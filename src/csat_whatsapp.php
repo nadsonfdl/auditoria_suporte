@@ -961,12 +961,27 @@ function csatWaIniciar($p, $forcar = false)
                        WHERE conta_id = ? AND conversation_id = ? AND etapa IN " . csatWaEtapasSql())->execute(array($conta, $conv));
     }
 
+    // número para onde a pesquisa vai: telefone do contato ou, sem ele, o identificador do WhatsApp (…@s.whatsapp.net).
+    // Grupo do WhatsApp (…@g.us) ou contato sem número: não envia (a uazapi recusaria com "missing required fields").
+    $tel = trim((string)g($p, 'meta.sender.phone_number', ''));
+    $ident = (string)g($p, 'meta.sender.identifier', '');
+    if (stripos($ident, '@g.us') !== false) {
+        return array(false, 'grupo do WhatsApp: sem pesquisa');
+    }
+    if (preg_replace('/\D+/', '', $tel) === '' && preg_match('/^(\d{10,15})@s\.whatsapp\.net$/', $ident, $m)) {
+        $tel = '+' . $m[1];
+    }
+    if (conf('csat_wa_envio', 'chatwoot') === 'uazapi' && strlen(preg_replace('/\D+/', '', $tel)) < 10) {
+        csatWaLog("conversa $conv: contato sem telefone, pesquisa não enviada");
+        return array(false, 'contato sem telefone no iTalk');
+    }
+
     $agente = trim((string)g($p, 'meta.assignee.name', ''));
     $st = db()->prepare("INSERT INTO auditoria.csat_whatsapp (conta_id, conversation_id, inbox_id, contato_id, contato_nome, telefone, agente_id, agente_nome)
                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                          ON CONFLICT (conta_id, conversation_id) WHERE etapa IN " . csatWaEtapasSql() . " DO NOTHING RETURNING *");
     $st->execute(array($conta, $conv, $inbox ? $inbox : null, g($p, 'meta.sender.id'), g($p, 'meta.sender.name'),
-                       g($p, 'meta.sender.phone_number'), g($p, 'meta.assignee.id'), $agente !== '' ? $agente : null));
+                       $tel, g($p, 'meta.assignee.id'), $agente !== '' ? $agente : null));
     $row = $st->fetch();
     if (!$row) {
         return array(false, 'já há uma pesquisa em andamento nesta conversa');
