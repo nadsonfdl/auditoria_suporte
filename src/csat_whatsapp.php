@@ -458,25 +458,36 @@ function csatWaRecusaComentario($texto)
     return in_array($n, $lista, true) || (bool)preg_match('/^(nao|n)( (obrigad[oa]|obg|valeu|precisa|tenho|nada))*$/', $n);
 }
 
-/** Mensagem de saída escrita por um atendente (não pela pesquisa) */
-function csatWaMensagemDeAtendente($p)
+/**
+ * Guarda o texto que a pesquisa vai mandar. A integração da uazapi (e o próprio Chatwoot, no envio por ele)
+ * copia essas mensagens para a conversa como mensagens de saída: elas não podem ser confundidas com atendente.
+ */
+function csatWaRegistrarEnvio($row, $texto)
 {
-    if (g($p, 'sender.type') !== 'user' && g($p, 'sender_type') !== 'User') {
-        return false;
+    $n = csatWaNormalizar($texto);
+    if ($n === '' || empty($row['id'])) {
+        return;
     }
-    if (conf('csat_wa_envio', 'chatwoot') === 'uazapi') {
-        return true;                                   // a pesquisa sai pela uazapi: no Chatwoot, saída é do atendente
+    db()->prepare("INSERT INTO auditoria.csat_wa_envios (csat_id, conta_id, conversation_id, texto_norm) VALUES (?, ?, ?, ?)")
+        ->execute(array((int)$row['id'], (int)$row['conta_id'], (int)$row['conversation_id'], mb_cortar($n, 1000)));
+}
+
+/** Mensagem de saída escrita por um atendente (e não a cópia de algo que a própria pesquisa mandou) */
+function csatWaMensagemDeAtendente($p, $row)
+{
+    if (g($p, 'content_type') === 'input_select') {
+        return false;                                  // botões/lista: só a pesquisa manda
     }
-    // no envio pelo Chatwoot, as mensagens da própria pesquisa também são de saída: ignora os textos dela
     $n = csatWaNormalizar(g($p, 'content', ''));
-    $nossos = array_merge(array_values(csatWaTextos(1)), array_values(csatWaTextos(2)), array(conf('csat_wa_texto'), csatWaConf('csat_wa_p2_texto')));
-    foreach ($nossos as $t) {
-        $t = csatWaNormalizar(preg_replace('/\{[a-z]+\}/', '', (string)$t));
-        if ($t !== '' && ($n === $t || strpos($n, $t) !== false || strpos($t, $n) !== false)) {
-            return false;
-        }
+    if ($n === '') {
+        return false;                                  // sem texto (anexo/sistema): não arrisca interromper
     }
-    return g($p, 'content_type') !== 'input_select';
+    // cópia de um envio da pesquisa nesta conversa nas últimas horas? ("⚙️ Olá, Nadson! … - 😊 Bom - 😐 Regular …")
+    $st = db()->prepare("SELECT 1 FROM auditoria.csat_wa_envios
+                         WHERE conta_id = ? AND conversation_id = ? AND enviado_em > now() - interval '26 hours'
+                           AND (position(texto_norm in ?) > 0 OR position(? in texto_norm) > 0) LIMIT 1");
+    $st->execute(array((int)$row['conta_id'], (int)$row['conversation_id'], $n, $n));
+    return !$st->fetchColumn();
 }
 
 /**
@@ -573,6 +584,7 @@ function csatWaEnviarOpcoes($row, $texto, $opcoes, $rotuloLista = '')
         $titulos[] = $o['titulo'];
         $choices[] = str_replace('|', '/', $o['titulo']) . '|' . $o['id'];
     }
+    csatWaRegistrarEnvio($row, $texto);           // antes de enviar: a cópia no iTalk pode chegar antes da resposta da API
     if (conf('csat_wa_envio', 'chatwoot') === 'uazapi') {
         if (count($titulos) <= 3) {
             $corpo = array('number' => normalizarFone($row['telefone']), 'type' => 'button', 'text' => $texto, 'choices' => $choices);
@@ -596,6 +608,7 @@ function csatWaEnviarOpcoes($row, $texto, $opcoes, $rotuloLista = '')
 
 function csatWaEnviarTexto($row, $texto)
 {
+    csatWaRegistrarEnvio($row, $texto);
     if (conf('csat_wa_envio', 'chatwoot') === 'uazapi') {
         list($c, $r, $b) = csatWaUazapi('/send/text', array('number' => normalizarFone($row['telefone']), 'text' => $texto));
         return $c >= 200 && $c < 300 ? array(true, null) : array(false, "uazapi HTTP $c " . mb_cortar($b, 200));
@@ -1019,7 +1032,7 @@ function csatWaAoMensagem($p)
     }
     if ($saida) {
         // um atendente escreveu ao cliente com a pesquisa aberta: a conversa voltou a ser atendimento. A pesquisa sai do caminho.
-        if (in_array($row['etapa'], csatWaEtapasAbertas(), true) && csatWaMensagemDeAtendente($p)) {
+        if (in_array($row['etapa'], csatWaEtapasAbertas(), true) && csatWaMensagemDeAtendente($p, $row)) {
             csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'erro' => 'atendente retomou a conversa'));
             csatWaEtiquetar($row, false);
             csatWaDevolverConversa(csatWaRecarregar($row), false);
@@ -1233,6 +1246,8 @@ function processarCsatWhatsapp()
         $n['resolvidas']++;
     }
     db()->query("UPDATE auditoria.csat_whatsapp SET resolver_pendente = false WHERE resolver_pendente AND reresolver_ate <= now()");
+
+    db()->exec("DELETE FROM auditoria.csat_wa_envios WHERE enviado_em < now() - interval '3 days'");
 
     // rede de segurança: conversa aberta com pesquisa pendurada (mensagem não tratada ou atendente retomou)
     $n['conferidas_abertas'] = csatWaConferirAbertas();

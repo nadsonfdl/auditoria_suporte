@@ -165,7 +165,7 @@ Tudo que é enviado fica em `auditoria.envios` (aba Configurações > Histórico
 
 ## Pesquisa de satisfação no WhatsApp (botões no lugar do link)
 
-Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql`, `sql/12_csat_whatsapp_segunda_pergunta.sql`, `sql/13_csat_whatsapp_conversa_adiada.sql` e `sql/14_csat_whatsapp_sem_preso.sql`.
+Configurada em **Configurações > Pesquisa no WhatsApp**. Código em `src/csat_whatsapp.php`, banco em `sql/07_csat_whatsapp.sql`, `sql/08_csat_whatsapp_config.sql`, `sql/09_csat_whatsapp_texto.sql`, `sql/10_painel_pesquisa.sql`, `sql/11_csat_whatsapp_por_atendimento.sql`, `sql/12_csat_whatsapp_segunda_pergunta.sql`, `sql/13_csat_whatsapp_conversa_adiada.sql` `sql/14_csat_whatsapp_sem_preso.sql` e `sql/15_csat_whatsapp_envios.sql`.
 
 Padrão (modelo da supervisora; tudo editável no painel, com prévia e validação dos limites do WhatsApp):
 ```
@@ -223,6 +223,7 @@ Durante a validade, um assunto novo do mesmo cliente entra nessa conversa (reabe
 | Áudio, foto ou figurinha no meio | Atendimento (a nota já dada fica) |
 | "Não", "não, obrigado", "nada"… no comentário | Não vira comentário; a pesquisa segue/encerra |
 | Atendente escreve na conversa com pesquisa aberta | Pesquisa sai do caminho, conversa volta para **aberta** |
+| Cópia da própria pesquisa no iTalk (a uazapi copia o que foi enviado como saída da "Secretária Virtual") | Reconhecida pelo texto guardado antes do envio (`csat_wa_envios`) e ignorada |
 | Webhook falhou / mensagem não tratada | Agendador (5 min) acha a conversa aberta, trata a mensagem e adia de novo |
 | Atendente reabriu sem o cliente escrever | Agendador tira a pesquisa do caminho; conversa fica aberta com a equipe |
 | Mesma mensagem chega duas vezes | Tratada uma vez só (`ultima_msg_id`) |
