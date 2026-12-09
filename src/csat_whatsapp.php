@@ -420,10 +420,14 @@ function csatWaInterpretarIA($row, $texto, $etapa, $q = 1)
         . 'motivo = só se o texto explicar o que deu errado e um motivo da lista corresponder claramente; senão null. '
         . 'pedido = o cliente traz um pedido, dúvida ou problema novo que precisa de resposta da equipe (pergunta, "preciso", "não consigo", novo assunto). '
         . 'Agradecimento simples ("obrigado", "valeu") não é avaliação nem pedido. Saudação ou assunto novo ("oi", "quero falar sobre X") é pedido, não avaliação. '
+        . 'Se houver a última mensagem do atendente e o texto do cliente parecer RESPOSTA a ela (sim/não, uma informação, '
+        . 'continuação do assunto), então avaliacao=false e pedido=true — ex.: atendente "O Dr. atende às quartas?" e cliente "Não atende!". '
         . 'Na dúvida, avaliacao=false.';
+    $fala = ($etapa === 'nota' && (int)$q === 1) ? csatWaUltimaFalaAtendente($row) : '';
     $usuario = 'Etapa da pesquisa: ' . ($etapa === 'nota' ? 'pergunta da nota' : ($etapa === 'motivo' ? 'pergunta do motivo (nota já dada)' : 'pedido de comentário')) . "\n"
         . "Notas possíveis:\n" . implode("\n", $lN) . "\n"
         . "Motivos possíveis:\n" . ($lM ? implode("\n", $lM) : '- (nenhum)') . "\n\n"
+        . ($fala !== '' ? 'Última mensagem do atendente antes da pesquisa: """' . mascarar($fala) . "\"\"\"\n" : '')
         . 'Texto do cliente: """' . mascarar(mb_cortar($texto, 1000)) . '"""';
     $d = jsonIA(chamarIA($sistema, $usuario, 1, 10));
     if (!is_array($d)) {
@@ -472,10 +476,39 @@ function csatWaRegistrarEnvio($row, $texto)
         ->execute(array((int)$row['id'], (int)$row['conta_id'], (int)$row['conversation_id'], mb_cortar($n, 1000)));
 }
 
+/**
+ * Envio pela uazapi: a integração copia a mensagem para o iTalk logo depois. Resolver a conversa antes da cópia chegar
+ * faz a integração abrir uma conversa NOVA só para a cópia. Espera a cópia do último envio (até $seg segundos).
+ * Retorna true se pode resolver.
+ */
+function csatWaCopiaChegou($row, $seg = 10)
+{
+    if (conf('csat_wa_envio', 'chatwoot') !== 'uazapi') {
+        return true;
+    }
+    $st = db()->prepare("SELECT copiado_em IS NOT NULL OR enviado_em < now() - interval '2 minutes'
+                         FROM auditoria.csat_wa_envios WHERE csat_id = ? ORDER BY id DESC LIMIT 1");
+    for ($i = 0; $i <= $seg * 2; $i++) {
+        $st->execute(array((int)$row['id']));
+        $v = $st->fetchColumn();
+        if ($v === false || $v === true || $v === 't') {
+            return true;                               // nada enviado, cópia chegou, ou envio antigo
+        }
+        usleep(500000);
+    }
+    return false;
+}
+
 /** Mensagem de saída escrita por um atendente (e não a cópia de algo que a própria pesquisa mandou) */
 function csatWaMensagemDeAtendente($p, $row)
 {
+    $mid = (int)g($p, 'id', 0);
     if (g($p, 'content_type') === 'input_select') {
+        if ($mid > 0) {                                // envio pelo iTalk: guarda o id para reconhecer resposta citando esta mensagem
+            db()->prepare("UPDATE auditoria.csat_wa_envios SET msg_id = ?, copiado_em = now()
+                           WHERE id = (SELECT max(id) FROM auditoria.csat_wa_envios WHERE csat_id = ? AND msg_id IS NULL)")
+                ->execute(array($mid, (int)$row['id']));
+        }
         return false;                                  // botões/lista: só a pesquisa manda
     }
     $n = csatWaNormalizar(g($p, 'content', ''));
@@ -483,11 +516,56 @@ function csatWaMensagemDeAtendente($p, $row)
         return false;                                  // sem texto (anexo/sistema): não arrisca interromper
     }
     // cópia de um envio da pesquisa nesta conversa nas últimas horas? ("⚙️ Olá, Nadson! … - 😊 Bom - 😐 Regular …")
-    $st = db()->prepare("SELECT 1 FROM auditoria.csat_wa_envios
+    $st = db()->prepare("SELECT id FROM auditoria.csat_wa_envios
                          WHERE conta_id = ? AND conversation_id = ? AND enviado_em > now() - interval '26 hours'
-                           AND (position(texto_norm in ?) > 0 OR position(? in texto_norm) > 0) LIMIT 1");
+                           AND (position(texto_norm in ?) > 0 OR position(? in texto_norm) > 0) ORDER BY id DESC LIMIT 1");
     $st->execute(array((int)$row['conta_id'], (int)$row['conversation_id'], $n, $n));
+    $eid = $st->fetchColumn();
+    if ($eid) {
+        db()->prepare("UPDATE auditoria.csat_wa_envios SET copiado_em = coalesce(copiado_em, now()), msg_id = coalesce(msg_id, ?) WHERE id = ?")
+            ->execute(array($mid > 0 ? $mid : null, (int)$eid));
+        return false;
+    }
+    return true;
+}
+
+/**
+ * O cliente respondeu CITANDO uma mensagem (arrastar para responder) que não é da pesquisa — por exemplo, a pergunta
+ * que o atendente fez antes de resolver ("O Dr. atende às quartas?" → "Não atende!", visto na 80413).
+ * Isso é conversa com a equipe, não resposta da pesquisa.
+ */
+function csatWaRespondeOutraMensagem($p, $row)
+{
+    $rep = (int)g($p, 'content_attributes.in_reply_to', 0);
+    if ($rep <= 0) {
+        return false;
+    }
+    $st = db()->prepare("SELECT 1 FROM auditoria.csat_wa_envios WHERE conta_id = ? AND conversation_id = ? AND msg_id = ? LIMIT 1");
+    $st->execute(array((int)$row['conta_id'], (int)$row['conversation_id'], $rep));
     return !$st->fetchColumn();
+}
+
+/**
+ * Última mensagem que o atendente mandou ao cliente antes da pesquisa (contexto para a IA não confundir
+ * a resposta a uma pergunta do atendente com avaliação). '' se não achar.
+ */
+function csatWaUltimaFalaAtendente($row)
+{
+    list($c, $r) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'] . '/messages', null);
+    if ($c !== 200) {
+        return '';
+    }
+    $msgs = g($r, 'payload', array());
+    $ate = strtotime((string)$row['enviado_em']);
+    $ultima = '';
+    foreach ((array)$msgs as $m) {
+        $t = g($m, 'message_type');
+        if (($t === 1 || $t === '1' || $t === 'outgoing') && g($m, 'private') !== true && g($m, 'content_type') !== 'input_select'
+            && (!$ate || (int)g($m, 'created_at', 0) < $ate) && trim((string)g($m, 'content', '')) !== '') {
+            $ultima = (string)g($m, 'content', '');       // a lista vem em ordem crescente: fica a mais recente
+        }
+    }
+    return mb_cortar($ultima, 500);
 }
 
 /**
@@ -619,7 +697,7 @@ function csatWaEnviarTexto($row, $texto)
 }
 
 /** Nota interna na conversa (só a equipe vê) com o resultado da pesquisa */
-function csatWaNotaPrivada($row)
+function csatWaNotaPrivada($row, $obs = '')
 {
     $t = '📊 Pesquisa de satisfação' . "\n" . 'Atendimento: ' . ($row['rating'] !== null ? $row['nota_titulo'] . ' (' . (int)$row['rating'] . ' de 5)' : 'sem nota');
     if ($row['motivo']) {
@@ -636,6 +714,9 @@ function csatWaNotaPrivada($row)
         if ($row['comentario2']) {
             $t .= "\nComentário (sistema): " . $row['comentario2'];
         }
+    }
+    if ($obs !== '') {
+        $t .= "\n" . $obs;
     }
     csatWaApi('POST', '/conversations/' . (int)$row['conversation_id'] . '/messages',
         array('content' => $t, 'message_type' => 'outgoing', 'private' => true));
@@ -775,9 +856,12 @@ function csatWaTentarResolver($id)
     if (!$row || !($row['resolver_pendente'] === true || $row['resolver_pendente'] === 't')) {
         return;
     }
+    $alvo = csatWaStatusAlvo($row);
+    if ($alvo === 'resolved' && !csatWaCopiaChegou($row, 10)) {
+        return;                                        // cópia ainda não chegou: o agendador resolve depois
+    }
     list($c, $conv) = csatWaApi('GET', '/conversations/' . (int)$row['conversation_id'], null);
     $status = g($conv, 'status', g($conv, 'payload.status'));
-    $alvo = csatWaStatusAlvo($row);
     if ($c === 200 && $status !== null && $status !== $alvo) {
         $corpo = array('status' => $alvo);
         if ($alvo === 'snoozed') {
@@ -887,16 +971,33 @@ function csatWaIniciar($p, $forcar = false)
     if (!$row) {
         return array(false, 'já há uma pesquisa em andamento nesta conversa');
     }
+    // ANTES de enviar: etiqueta (a Guta ignora) e conversa adiada. A integração da uazapi copia a pergunta para o iTalk
+    // na hora do envio; se a conversa ainda estiver resolvida, ela abre uma conversa NOVA para a cópia (visto na 80432).
+    csatWaEtiquetar($row, true);
+    $adiar = csatWaConf('csat_wa_conversa_durante') === 'adiada';
+    if ($adiar) {
+        csatWaAtualizar($row['id'], array('reresolver_ate' => gmdate('c', time() + 600), 'ultima_interacao_em' => 'now()'));
+        if (!csatWaAplicarStatus($row, 'snoozed')) {
+            usleep(500000);
+            if (!csatWaAplicarStatus($row, 'snoozed')) {
+                // sem conseguir adiar, não envia: a resposta e a cópia abririam conversa nova
+                csatWaAtualizar($row['id'], array('etapa' => 'erro', 'erro' => 'não consegui adiar a conversa antes de enviar', 'reresolver_ate' => null));
+                csatWaEtiquetar($row, false);
+                csatWaLog("conversa $conv: não consegui adiar antes de enviar");
+                return array(false, 'não consegui adiar a conversa antes de enviar');
+            }
+        }
+        csatWaCorrigirEspelho();
+    }
     list($ok, $erro) = csatWaEnviarOpcoes($row, csatWaTextoPergunta($row, conf('csat_wa_texto')), csatWaNotas(), csatWaConf('csat_wa_txt_lista_nota'));
     if (!$ok) {
         csatWaAtualizar($row['id'], array('etapa' => 'erro', 'erro' => mb_cortar($erro, 500)));
         csatWaLog("conversa $conv: $erro");
+        csatWaEtiquetar($row, false);
+        if ($adiar) {
+            csatWaAplicarStatus(csatWaRecarregar($row), 'resolved');     // não enviou: volta a resolvida
+        }
         return array(false, $erro);
-    }
-    csatWaEtiquetar($row, true);
-    if (csatWaConf('csat_wa_conversa_durante') === 'adiada') {
-        // a conversa fica adiada enquanto a pesquisa estiver aberta: a resposta cai nela, sem criar conversa nova
-        csatWaReresolver($row, false);
     }
     return array(true, 'pesquisa enviada');
 }
@@ -944,7 +1045,7 @@ function csatWaFinalizar($row, $resolver, $texto = '')
         csatWaEnviarTexto($row, $texto);
     }
     $row = csatWaRecarregar($row);
-    csatWaNotaPrivada($row);
+    csatWaNotaPrivada($row, $resolver ? '' : '↩️ O cliente mandou uma mensagem que não é resposta da pesquisa: a conversa voltou para o atendimento.');
     csatWaEtiquetar($row, false);
     if ($resolver) {
         csatWaReresolver($row);
@@ -1067,6 +1168,21 @@ function csatWaAoMensagem($p)
     $motivos = csatWaMotivos($q);
     $ate = (int)csatWaConf(csatWaPfx($q) . 'motivo_ate');
 
+    // respondeu citando outra mensagem (ex.: a pergunta do atendente): é conversa, não pesquisa — salvo se casar com um botão
+    if (csatWaRespondeOutraMensagem($p, $row)) {
+        $lista = $etapa === 'nota' ? $notas : ($motivos ? $motivos : array());
+        if (!$lista || csatWaCasar($texto, $lista) === null) {
+            if ($row['etapa'] === 'nota') {
+                csatWaAtualizar($row['id'], array('etapa' => 'interrompida', 'erro' => 'cliente respondeu a outra mensagem'));
+                csatWaEtiquetar($row, false);
+                csatWaDevolverConversa(csatWaRecarregar($row));
+            } else {
+                csatWaFinalizar($row, false);
+            }
+            return;
+        }
+    }
+
     if ($etapa === 'nota') {
         $k = csatWaCasar($texto, $notas);
         $i = null;
@@ -1087,7 +1203,7 @@ function csatWaAoMensagem($p)
                 }
                 // 2ª pergunta: o texto vira comentário sobre o sistema; com qualquer sinal de pedido, vai para o atendimento
                 $pedido = ($i && $i['pedido']) || csatWaPareceNovoPedido($texto);
-                if (!csatWaRecusaComentario($texto)) {
+                if (!$pedido && !csatWaRecusaComentario($texto)) {      // pedido não é comentário: vai só para o atendimento
                     csatWaAtualizar($row['id'], array($c['comentario'] => csatWaJuntarComentarioQ($row, $texto, 2), $c['comentario_em'] => 'now()'));
                     csatWaGravarCsat($row['id']);
                 }

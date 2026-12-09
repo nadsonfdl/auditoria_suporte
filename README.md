@@ -224,6 +224,9 @@ Durante a validade, um assunto novo do mesmo cliente entra nessa conversa (reabe
 | "Não", "não, obrigado", "nada"… no comentário | Não vira comentário; a pesquisa segue/encerra |
 | Atendente escreve na conversa com pesquisa aberta | Pesquisa sai do caminho, conversa volta para **aberta** |
 | Cópia da própria pesquisa no iTalk (a uazapi copia o que foi enviado como saída da "Secretária Virtual") | Reconhecida pelo texto guardado antes do envio (`csat_wa_envios`) e ignorada |
+| Conversa resolvida e a cópia da pergunta abrindo conversa nova | A conversa é etiquetada e **adiada antes** do envio; e só é resolvida no fim depois que a cópia da última mensagem chegou |
+| Cliente responde **citando** outra mensagem (ex.: a pergunta do atendente) | Não é resposta da pesquisa: a pesquisa para e a conversa abre para a equipe/Guta (exceto se o texto for um botão) |
+| Cliente escreve resposta a uma pergunta do atendente, sem citar | A IA recebe a última mensagem do atendente como contexto e não trata como avaliação |
 | Webhook falhou / mensagem não tratada | Agendador (5 min) acha a conversa aberta, trata a mensagem e adia de novo |
 | Atendente reabriu sem o cliente escrever | Agendador tira a pesquisa do caminho; conversa fica aberta com a equipe |
 | Mesma mensagem chega duas vezes | Tratada uma vez só (`ultima_msg_id`) |
