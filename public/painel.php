@@ -170,7 +170,7 @@ function voltar($ancora = '')
 
 // Chaves editáveis na aba Configurações: tipo t=texto, b=liga/desliga, s=segredo (só grava se preenchido), n=número
 $CHAVES_CONFIG = array(
-    'painel_url' => 't', 'csat_nota_corte' => 'n',
+    'painel_url' => 't', 'csat_nota_corte' => 'n', 'telefones_teste' => 't',
     'guta_ativo' => 'b',
     'metas_ativo' => 'b', 'meta_csat' => 'n', 'meta_satisfeitos_pct' => 'n', 'meta_1a_resposta_min' => 'n', 'meta_sem_reabrir_pct' => 'n', 'meta_notas_baixas_pct' => 'n',
     'meta_resolucao_real_pct' => 'n', 'meta_qa' => 'n',

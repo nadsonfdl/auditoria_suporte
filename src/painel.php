@@ -898,7 +898,8 @@ function wherePesquisa($F, $ini, $fim, &$p)
 {
     $w = where($F, $ini, $fim, $p);
     $p[] = contaPesquisa();
-    return $w . ' AND conta_id = ?';
+    return $w . ' AND conta_id = ?'
+         . ' AND vw_painel_pesquisa.id NOT IN (SELECT id FROM auditoria.csat_whatsapp WHERE auditoria.telefone_teste(telefone))';
 }
 
 function kpisPesquisa($F, $ini, $fim, $corte)

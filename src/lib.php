@@ -160,9 +160,34 @@ function salvarContato($c)
     return (int)$c['id'];
 }
 
+/** Telefone cadastrado em "Telefones de teste": suas conversas não entram nos relatórios */
+function telefoneDeTeste($tel)
+{
+    static $cache = array();
+    $tel = (string)$tel;
+    if (trim($tel) === '') {
+        return false;
+    }
+    if (!isset($cache[$tel])) {
+        try {
+            $st = db()->prepare("SELECT auditoria.telefone_teste(?)");
+            $st->execute(array($tel));
+            $v = $st->fetchColumn();
+            $cache[$tel] = $v === true || $v === 't';
+        } catch (Exception $e) {
+            $cache[$tel] = false;                     // banco ainda sem o sql/17
+        }
+    }
+    return $cache[$tel];
+}
+
 /** Salva uma conversa no formato da API/webhook do Chatwoot */
 function salvarConversa($c, $doWebhook = false)
 {
+    if (telefoneDeTeste(g($c, 'meta.sender.phone_number'))) {
+        db()->prepare("DELETE FROM espelho.conversations WHERE id = ?")->execute(array((int)g($c, 'id')));
+        return;                                        // número de teste: fora dos relatórios
+    }
     $contato = salvarContato(g($c, 'meta.sender'));
     unset($c['messages']); // não guardar mensagens no raw (pesado e desnecessário)
 

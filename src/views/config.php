@@ -286,6 +286,7 @@ cfCabFim('csat_wa_ativo'); ?>
   <?= cfCampo('csat_wa_conta_id', 'Conta do Chatwoot', 'Número da conta. Vazio = conta da auditoria (' . (int)cfg('account_id') . '). Use outra conta para testar antes.', 'text', 'inputmode="numeric" placeholder="' . (int)cfg('account_id') . '"') ?>
   <?= cfSegredo('csat_wa_api_token', 'Token de acesso dessa conta', 'Token de um administrador da conta acima (Perfil > Token de acesso). Vazio = token do config.php, que só vale para a conta ' . (int)cfg('account_id') . '.') ?>
   <?= cfCampo('csat_wa_caixas', 'Caixas que disparam a pesquisa', 'IDs das caixas de entrada, separados por vírgula (o número aparece na URL da caixa em Configurações > Caixas de Entrada).', 'text', 'placeholder="ex.: 12, 15"') ?>
+  <?= cfCampo('telefones_teste', 'Telefones de teste', 'Números usados para testar (um por linha ou separados por vírgula). A pesquisa funciona para eles, mas as conversas e notas não entram em nenhum relatório. Para apagar o que já entrou: <code>php bin/limpar_testes.php --apagar</code>.') ?>
   <?= cfCampo('csat_wa_etiqueta', 'Só conversas com a etiqueta', 'Para testar sem atingir clientes: só dispara em conversas com esta etiqueta. Apague o campo para valer em todas as conversas das caixas.') ?>
   <?= cfSelect('csat_wa_envio', 'Enviar por', array('chatwoot' => 'Chatwoot (caixa na API oficial do WhatsApp)', 'uazapi' => 'uazapi (API não oficial)'), '', 'data-csatwa') ?>
   <div class="provedor csatwa-prov" data-p="chatwoot">
