@@ -27,6 +27,7 @@ auditoria_suporte/
 │   ├── automacoes.php     # alerta, resumo semanal, pós-vendas, temas, issue no GitHub
 │   ├── qa.php             # auditoria de qualidade por IA de todas as conversas
 │   ├── csat_whatsapp.php  # pesquisa de satisfação pelo WhatsApp com botões
+│   ├── okr.php            # cálculo dos 5 indicadores do OKR 2027
 │   ├── views/             # telas do painel (login, diagnóstico, atendentes, fila)
 │   └── vendor/            # Chart.js 4.4.1 (MIT), embutido na página — sem CDN
 ├── sql/
@@ -36,6 +37,7 @@ auditoria_suporte/
 │   ├── 04_automacoes.sql  # configurações, envios, temas, pós-vendas
 │   ├── 05_qualidade.sql   # auditoria de qualidade por IA
 │   ├── 07_csat_whatsapp.sql # pesquisa de satisfação pelo WhatsApp
+│   ├── 18_okr_2027.sql    # indicadores do OKR 2027 (CSAT, AuditorIA, Qualidade, Tempo, RPC)
 │   └── 99_permissoes.sql  # grants do Metabase (roda por último)
 ├── config/
 │   ├── config.example.php # modelo
@@ -128,7 +130,8 @@ Alterações de banco novas = novo arquivo `sql/NN_descricao.sql`. Nunca editar 
 
 | Aba | O que mostra |
 |---|---|
-| **Diagnóstico** | Frase-resumo gerada dos dados; "do encerramento à satisfação" (encerradas → sem reabrir → **resolvidas de fato pela IA** → satisfeitos); KPIs com comparação e **semáforo de metas**; volume, resolução, mapa de calor, 1ª resposta, CSAT, notas, canais; **Guta** (contenção e resolução); motivos das notas baixas; **problemas recorrentes de produto** com issue no GitHub |
+| **Diagnóstico** | **Indicadores do OKR 2027** no topo (5 cartões com meta e avisos + cobertura da avaliação); frase-resumo gerada dos dados; "do encerramento à satisfação" (encerradas → sem reabrir → **resolvidas de fato pela IA** → satisfeitos); KPIs com comparação e **semáforo de metas**; volume, resolução, mapa de calor, 1ª resposta, CSAT, notas, canais; **Guta** (contenção e resolução); motivos das notas baixas; **problemas recorrentes de produto** com issue no GitHub |
+| **Calibração** | Conferência mensal da IA: a supervisora dá a nota da Qualidade às cegas; matriz cliente × AuditorIA e discordâncias |
 | **Qualidade (IA)** | Auditoria de **todas** as conversas encerradas, com ou sem nota: resolução real, nota de qualidade por critério, falhas com trecho da conversa, risco de insatisfação sem nota, cliente sem resposta, maior espera, motivos de contato, Guta × equipe, conversas que pedem atenção |
 | **Atendentes** | Destaques e ranking ordenável, incluindo qualidade e resolução real pela IA |
 | **Auditoria CSAT** | Fluxo da diretoria: notas baixas + conversas de risco da IA → avaliação do supervisor → **e-mail ao pós-vendas com planilha** → retorno e "tratado" do pós-vendas |
@@ -287,6 +290,26 @@ Só a conta da auditoria aparece; a conta de teste nunca entra.
    As notas da conta de teste **não** entram nos indicadores.
 5. Para valer na conta 3: apague o campo "Conta" (ou ponha 3), apague o token (usa o do `config.php`), troque as caixas,
    **adicione `message_created` ao webhook da conta 3** e, quando quiser atingir todos os clientes, apague a etiqueta.
+
+## Indicadores do OKR 2027 (tela inicial)
+
+Os 5 indicadores da diretoria (regras de 18/12/2026) ficam no topo do **Diagnóstico**, com meta, situação e avisos.
+Banco: `sql/18_okr_2027.sql` (`auditoria.vw_okr`, 1 linha por conversa). Cálculo: `src/okr.php`. Configuração: **Configurações > Indicadores 2027**.
+
+| # | Indicador | Cálculo | Meta |
+|---|---|---|---|
+| 1 | CSAT | (Satisfeito + Muito Satisfeito) ÷ contatos avaliados, cliente + AuditorIA. Encantamento = Muito Satisfeito ÷ avaliados | 92% (encantamento 40%) |
+| 2 | AuditorIA | positivos da IA ÷ contatos que o cliente não avaliou (depois de 24 h) | 92% |
+| 3 | Qualidade (IA) | média da nota do contato: técnica × 0,40 + cordialidade × 0,30 + clareza × 0,30 (0–100, âncoras e regra de gravidade no prompt) | ≥ 85 |
+| 4 | Tempo médio de resolução | média de (1º encerramento − abertura), em horas úteis ou corridas; mediana ao lado | ≤ 3 h |
+| 5 | RPC | 1ºs contatos sem retorno do mesmo problema em 7 dias e sem "não resolvido/sem resposta" ÷ 1ºs contatos | 80% |
+
+- **Escala nova da pesquisa**: 😊 Muito Satisfeito (5) · 🙂 Satisfeito (4) · 😞 Insatisfeito (1). O `18_okr_2027.sql` troca a configuração só se ela ainda era o padrão antigo (Bom/Regular/Ruim) e grava o dia em `okr_escala_inicio` (quebra de série). A nota do link antigo (1–5) entra na mesma régua: 5 = Muito Satisfeito, 4 = Satisfeito, 1–3 = Insatisfeito.
+- **Universo**: conversas resolvidas das caixas auditadas, sem telefones de teste, sem **dias excluídos** (Configurações > Dias fora dos indicadores), sem as só com a Guta (ajustável) e sem a conversa anterior quando o cliente voltou com o mesmo problema (conta a que resolveu). Conversas sem pedido a avaliar (só "bom dia", não é atendimento) ficam fora do CSAT, da Qualidade, do tempo e do RPC.
+- **IA**: a auditoria de qualidade (agendador) passou a gravar, por conversa, `aud_csat` (AuditorIA), `q_tecnica/q_cordialidade/q_clareza/q_nota` e `retorno_de` (a IA recebe as conversas do mesmo cliente nos 7 dias anteriores e diz se é o mesmo problema). A pesquisa do WhatsApp é **retirada da transcrição** antes de ir para a IA, para a AuditorIA não ver a nota do cliente. As conversas da janela (`qa_dias`) são relidas aos poucos no formato novo (`qa_versao = 2`), das mais antigas para as mais novas.
+- **Encerramento**: primeiro evento `resolved` do webhook (o adiamento da pesquisa não conta); sem webhook, a última atividade.
+- **Calibração** (tela Calibração, link no cartão de Qualidade): a supervisora dá a nota de uma amostra estável de ≥ 10% dos contatos, sem ver a da IA; concorda com diferença ≤ 10 pontos em ≥ 90%. A AuditorIA é comparada com a nota do cliente nos contatos com as duas vias (positivo × negativo ou categoria exata). Sem calibração, o indicador aparece "sob calibração" e não conta para meta nem bônus.
+- **Avisos**: menos de 30 casos = "amostra pequena"; RPC "provisório" até 7 dias depois do fim do período. Todos os números com 2 casas.
 
 ## Análise de IA das notas baixas
 

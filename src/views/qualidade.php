@@ -106,6 +106,7 @@ $realHum  = $kq['com_humano_conclusivas'] ? taxa($kq['com_humano_resolvidas'], $
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 16px">
   <a class="btn" href="<?= h(url(array('p' => 'conversas'))) ?>">Entender a resolução real e validar conversas</a>
   <a class="btn" href="<?= h(url(array('p' => 'conversas'))) ?>#desfechos">O que aconteceu nas conversas</a>
+  <?php if (okrAtivo()): ?><a class="btn" href="<?= h(url(array('p' => 'calibracao'))) ?>">Calibrar a IA (regras 2027)</a><?php endif; ?>
 </div>
 <div class="grade">
   <div class="painel c8">

@@ -100,6 +100,141 @@ $lacuna = array(
 .caso .meta a:hover{text-decoration:underline}
 </style>
 
+<?php if (!empty($OKR)):
+    $o = $OKR;
+    $d = $o['dados'];
+    $avisos = function ($x, $extra) {
+        $a = $extra;
+        if (!empty($x['pequena']) && $x['n'] > 0) {
+            $a[] = 'Amostra pequena (' . num($x['n']) . ')';
+        }
+        if (!empty($x['sob_calibracao']) && $x['n'] > 0) {
+            $a[] = 'Sob calibração';
+        }
+        return $a;
+    };
+    $semMeta = function ($x) { return false; };   // a situação aparece sempre; o aviso diz quando não conta para a meta
+    $naoConta = function ($x) { return !empty($x['pequena']) || !empty($x['sob_calibracao']); };
+    $pl = function ($n, $um, $varios) { return num($n) . ' ' . ((int)$n === 1 ? $um : $varios); };
+    $baseCob = max(0, (int)$d['u_total'] - (int)$d['nao_avaliaveis']);
+    $escalaIni = conf('okr_escala_inicio', '');
+    $quebra = $escalaIni !== '' && $escalaIni > $F['ini'] && $escalaIni <= $F['fim'];
+    $urlCal = url(array('p' => 'calibracao'));
+    $cards = array();
+    // 1 CSAT
+    $x = $o['csat'];
+    $cards[] = array('n' => 1, 'nome' => 'CSAT', 'exp' => 'okr_csat', 'pronto' => $x['n'] > 0, 'nc' => $naoConta($x),
+        'valor' => pct($x['valor'], 2), 'meta' => 'Meta ≥ ' . okrNumTxt($x['meta']) . '%', 'st' => okrMeta($x['valor'], $x['meta'], true, ' p.p.', $semMeta($x)),
+        'avisos' => $avisos($x, $quebra ? array('Escala nova desde ' . date('d/m', strtotime($escalaIni))) : array()),
+        'rodape' => $pl($d['a_cliente'], 'avaliação do cliente', 'avaliações do cliente') . ' + ' . num($d['a_ia']) . ' da AuditorIA. '
+                  . 'Encantamento: ' . pct($x['encantamento'], 2) . ' (meta ' . okrNumTxt($x['meta_encantamento']) . '%). '
+                  . 'Só a nota do cliente: ' . pct($x['so_cliente'], 2) . '.',
+        'espera' => 'Nenhuma avaliação no período ainda.');
+    // 2 AuditorIA
+    $x = $o['auditoria'];
+    $ca = $o['calib_aud'];
+    $cards[] = array('n' => 2, 'nome' => 'AuditorIA', 'exp' => 'okr_auditoria', 'pronto' => $x['n'] > 0, 'nc' => $naoConta($x),
+        'valor' => pct($x['valor'], 2), 'meta' => 'Meta ≥ ' . okrNumTxt($x['meta']) . '%', 'st' => okrMeta($x['valor'], $x['meta'], true, ' p.p.', $semMeta($x)),
+        'avisos' => $avisos($x, array()),
+        'rodape' => $pl($x['n'], 'contato que o cliente não avaliou', 'contatos que o cliente não avaliou') . '. Concordância com o cliente: '
+                  . ($ca['n'] ? pct($ca['concordancia'], 2) . ' em ' . num($ca['n']) : 'sem contatos com as duas notas') . '.',
+        'espera' => (int)$d['pendentes_ia'] > 0 ? 'A IA está lendo as conversas: faltam ' . num($d['pendentes_ia']) . '.' : 'Aguardando o prazo do cliente (' . okrNumTxt(okrNum('okr_janela_cliente_h', 24)) . ' h).');
+    // 3 Qualidade
+    $x = $o['qualidade'];
+    $cq = $o['calib_qa'];
+    $cards[] = array('n' => 3, 'nome' => 'Qualidade (IA)', 'exp' => 'okr_qualidade', 'pronto' => $x['n'] > 0, 'nc' => $naoConta($x),
+        'valor' => num2($x['valor']), 'meta' => 'Meta ≥ ' . okrNumTxt($x['meta']) . ' (escore médio)', 'st' => okrMeta($x['valor'], $x['meta'], true, '', $semMeta($x)),
+        'avisos' => $avisos($x, array()),
+        'rodape' => 'Técnica ' . num2($d['qa_tecnica']) . ' · cordialidade ' . num2($d['qa_cordialidade']) . ' · clareza ' . num2($d['qa_clareza']) . '. '
+                  . 'Calibração: ' . num($cq['n']) . ' de ' . $pl($cq['precisa'], 'conferida', 'conferidas')
+                  . ($cq['n'] ? ', ' . pct($cq['concordancia'], 2) . ' de concordância' : '') . '.',
+        'link' => array($urlCal, 'Calibrar'),
+        'espera' => (int)$d['qa_pendentes'] > 0 ? 'A IA está lendo as conversas: faltam ' . num($d['qa_pendentes']) . '.' : 'Nenhum contato com atendente humano no período.');
+    // 4 Tempo
+    $x = $o['tempo'];
+    $cards[] = array('n' => 4, 'nome' => 'Tempo médio de resolução', 'exp' => 'okr_tempo', 'pronto' => $x['n'] > 0, 'nc' => $naoConta($x),
+        'valor' => horas2($x['valor']), 'meta' => 'Meta ≤ ' . okrNumTxt($x['meta']) . ' h', 'st' => okrMeta($x['valor'], $x['meta'], false, ' h', $semMeta($x)),
+        'avisos' => $avisos($x, array()),
+        'rodape' => 'Mediana: ' . horas2($x['mediana']) . '. ' . pct($x['no_prazo'], 2) . ' dos contatos resolvidos em até ' . okrNumTxt($x['meta']) . ' h. '
+                  . ($x['uteis'] ? 'Horas úteis.' : 'Horas corridas.'),
+        'espera' => 'Nenhum contato resolvido no período.');
+    // 5 RPC
+    $x = $o['rpc'];
+    $cards[] = array('n' => 5, 'nome' => 'RPC', 'exp' => 'okr_rpc', 'pronto' => $x['n'] > 0, 'nc' => $naoConta($x),
+        'valor' => pct($x['valor'], 2), 'meta' => 'Meta ≥ ' . okrNumTxt($x['meta']) . '%', 'st' => okrMeta($x['valor'], $x['meta'], true, ' p.p.', $semMeta($x)),
+        'avisos' => $avisos($x, $x['provisorio'] ? array('Provisório até ' . date('d/m', strtotime($o['fim'] . ' +' . $x['dias'] . ' days'))) : array()),
+        'rodape' => $pl($d['rpc_retornos'], 'voltou', 'voltaram') . ' com o mesmo problema em até ' . num($x['dias']) . ' dias e ' . $pl($d['rpc_sinal'], 'terminou', 'terminaram') . ' sem solução, de '
+                  . $pl($x['n'], 'primeiro contato', 'primeiros contatos') . '.',
+        'espera' => (int)$d['rpc_pendentes'] > 0 ? 'A IA está lendo as conversas: faltam ' . num($d['rpc_pendentes']) . '.' : 'Nenhum primeiro contato no período.');
+?>
+<style>
+.okr{margin-bottom:16px}
+.okr-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin:0 0 12px}
+.okr-cab h2{margin:0;font-size:17px;font-weight:600}
+.okr-cab span{color:var(--tinta-2);font-size:13px}
+.okr-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.okr-card{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:16px 16px 14px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.okr-card .tt{display:flex;align-items:flex-start;gap:8px;min-height:42px}
+.okr-card .tt b{font-size:14.5px;font-weight:600;line-height:21px}
+.okr-card .nn{flex:none;width:22px;height:22px;border-radius:6px;background:var(--pri-claro);color:var(--pri-2);font-size:12.5px;font-weight:700;display:grid;place-items:center;margin-top:-1px}
+.okr-card .tt .explica{margin-left:auto;flex:none}
+.okr-card .vv{font-size:30px;font-weight:600;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.okr-card .vv.espera{font-size:17px;font-weight:600;color:var(--tinta-2);letter-spacing:0;white-space:normal;line-height:1.3}
+.okr-card .mm{font-size:12.5px;color:var(--tinta-2)}
+.okr-card .st{align-self:flex-start;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#eef1f5;color:var(--tinta-2)}
+.okr-card .st.ok{background:#e3f4ea;color:#17663d}.okr-card .st.fora{background:var(--vermelho-claro);color:var(--vermelho-2)}
+.okr-card .av{display:flex;flex-wrap:wrap;gap:5px}
+.okr-card .av span{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--ambar-claro);color:var(--ambar)}
+.okr-card .nc{font-size:12px;color:var(--ambar);line-height:1.4}
+.okr-card .rr{margin-top:auto;padding-top:6px;font-size:12.5px;color:var(--tinta-2);line-height:1.45}
+.okr-card .rr a{font-weight:600}
+.okr-cob{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:16px 18px;margin-top:12px}
+.okr-cob .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;font-size:13.5px}
+.okr-cob .trilho{display:flex;height:12px;border-radius:999px;overflow:hidden;background:#e6ebf3;margin:10px 0 8px}
+.okr-cob .trilho i{display:block;height:100%}
+.okr-cob .leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--tinta-2);margin:0}
+.okr-cob .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.okr-cob .fora{margin:8px 0 0;font-size:12.5px;color:var(--tinta-3)}
+@media (max-width:1280px){.okr-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.okr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.okr-cards{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="okr" aria-labelledby="okr-titulo" data-tour="0" data-tour-titulo="Indicadores do OKR 2027" data-tour-texto="Os 5 indicadores da diretoria com as regras de cálculo de 2027. Cada cartão mostra a meta, se está dentro ou fora e os avisos de amostra pequena, calibração ou período ainda aberto.">
+  <div class="okr-cab"><h2 id="okr-titulo">Indicadores do OKR 2027</h2><span>Metas da diretoria · regras de cálculo 2027</span></div>
+  <div class="okr-cards">
+    <?php foreach ($cards as $c): ?>
+      <article class="okr-card">
+        <div class="tt"><span class="nn"><?= (int)$c['n'] ?></span><b><?= h($c['nome']) ?></b><?= explica($c['exp']) ?></div>
+        <?php if ($c['pronto']): ?>
+          <div class="vv"><?= h($c['valor']) ?></div>
+          <div class="mm"><?= h($c['meta']) ?></div>
+          <?php if ($c['st'][0]): ?><span class="st <?= $c['nc'] ? '' : h($c['st'][0]) ?>"><?= h($c['st'][1]) ?></span><?php endif; ?>
+        <?php else: ?>
+          <div class="vv espera">Em análise</div>
+          <div class="mm"><?= h($c['meta']) ?></div>
+        <?php endif; ?>
+        <?php if ($c['avisos']): ?><div class="av"><?php foreach ($c['avisos'] as $a): ?><span><?= h($a) ?></span><?php endforeach; ?></div><?php endif; ?>
+        <?php if ($c['pronto'] && $c['nc']): ?><div class="nc">Não conta para a meta nem para o bônus neste período.</div><?php endif; ?>
+        <div class="rr"><?= h($c['pronto'] ? $c['rodape'] : $c['espera']) ?><?php if (!empty($c['link'])): ?> <a href="<?= h($c['link'][0]) ?>"><?= h($c['link'][1]) ?></a><?php endif; ?></div>
+      </article>
+    <?php endforeach; ?>
+  </div>
+  <div class="okr-cob">
+    <div class="top"><b>Cobertura da avaliação <?= explica('okr_cobertura') ?></b>
+      <span><?= num($d['avaliados']) ?> de <?= num($baseCob) ?> contatos avaliados (<?= pct(okrTaxa($d['avaliados'], $baseCob), 2) ?>)</span></div>
+    <div class="trilho" role="img" aria-label="Cliente <?= h(pct(okrTaxa($d['a_cliente'], $baseCob), 2)) ?>, AuditorIA <?= h(pct(okrTaxa($d['a_ia'], $baseCob), 2)) ?>, aguardando <?= h(pct(okrTaxa($d['pendentes'], $baseCob), 2)) ?>">
+      <i style="width:<?= $baseCob ? round(100 * (int)$d['a_cliente'] / $baseCob, 2) : 0 ?>%;background:var(--pri)"></i>
+      <i style="width:<?= $baseCob ? round(100 * (int)$d['a_ia'] / $baseCob, 2) : 0 ?>%;background:#7fb3d5"></i>
+    </div>
+    <p class="leg"><span><i style="background:var(--pri)"></i>Cliente: <?= num($d['a_cliente']) ?></span>
+      <span><i style="background:#7fb3d5"></i>AuditorIA: <?= num($d['a_ia']) ?></span>
+      <span><i style="background:#e6ebf3;border:1px solid #c9d3de"></i>Aguardando o cliente ou a IA: <?= num($d['pendentes']) ?></span></p>
+    <p class="fora">Fora da conta: <?= h($pl($d['nao_avaliaveis'], 'sem pedido a avaliar', 'sem pedido a avaliar')) ?> · <?= h($pl($d['reabertos'], 'cliente voltou em outra conversa', 'clientes voltaram em outra conversa')) ?> (conta a conversa que resolveu)
+      · <?= h($pl($d['em_dias_excluidos'], 'em dia excluído', 'em dias excluídos')) ?><?= (int)$d['so_guta'] ? ' · ' . h($pl($d['so_guta'], 'só com a Guta', 'só com a Guta')) : '' ?>.</p>
+  </div>
+</section>
+<?php endif; ?>
+
 <section class="diag" aria-label="Diagnóstico do período">
   <div class="diag-texto" data-tour="1" data-tour-titulo="Diagnóstico em uma frase" data-tour-texto="Resumo do período escrito automaticamente a partir dos dados: volume, encerramento e o principal motivo das notas baixas.">
     <p class="frase"><?= h($DIAG_1) ?></p>

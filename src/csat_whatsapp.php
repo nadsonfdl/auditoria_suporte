@@ -2,9 +2,9 @@
 /**
  * Pesquisa de satisfação pelo WhatsApp com botões (no lugar do link do CSAT nativo).
  *
- *   Conversa resolvida -> "Como foi esse atendimento?"  [😊 Bom] [😐 Regular] [😞 Ruim]
- *     Bom             -> agradece e acaba
- *     Regular / Ruim  -> lista de motivos -> pede um comentário (opcional)
+ *   Conversa resolvida -> "Como foi esse atendimento?"  [😊 Muito Satisfeito] [🙂 Satisfeito] [😞 Insatisfeito]  (escala 2027)
+ *     Muito Satisfeito / Satisfeito -> agradece e acaba
+ *     Insatisfeito                  -> lista de motivos -> pede um comentário (opcional)
  *
  * Disparo e respostas chegam pelo webhook do Chatwoot (public/webhook.php):
  *   conversation_status_changed (resolved) -> csatWaAoResolver()
@@ -41,7 +41,7 @@ function csatWaPadroes()
 {
     return array(
         // 1ª pergunta: o atendimento (é a nota que conta para o atendente)
-        'csat_wa_notas'           => "😊 Bom|5\n😐 Regular|3\n😞 Ruim|1",
+        'csat_wa_notas'           => "😊 Muito Satisfeito|5\n🙂 Satisfeito|4\n😞 Insatisfeito|1",   // escala 2027
         'csat_wa_motivo_ate'      => '3',
         'csat_wa_motivos'         => "Demorou para responder\nNão explicou/resolveu\nFui mal atendido\nOutro motivo|outro",
         'csat_wa_comentario'      => 'nunca',
