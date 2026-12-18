@@ -1,6 +1,6 @@
 <?php
 $TITULOS = array('pesquisa' => 'Pesquisa de satisfação', 'visao' => 'Diagnóstico do suporte', 'qualidade' => 'Qualidade dos atendimentos', 'conversas' => 'Conversas auditadas pela IA', 'atendentes' => 'Atendentes',
-                 'fila' => 'Auditoria de notas baixas', 'config' => 'Configurações');
+                 'fila' => 'Auditoria de notas baixas', 'config' => 'Configurações', 'calibracao' => 'Calibração da IA');
 $sync = ultimaSync();
 $icone = array(
     'visao'      => '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
@@ -262,7 +262,7 @@ body.apresentar .sair-apresentacao{display:inline-flex}
   </a>
   <nav class="nav" aria-label="Seções" data-tour="20" data-tour-titulo="As telas do painel" data-tour-texto="Diagnóstico para a visão geral, Qualidade para a auditoria de todas as conversas pela IA, Pesquisa para o que os clientes responderam no WhatsApp, Atendentes para cada pessoa, Auditoria CSAT para o trabalho semanal do supervisor e Configurações para ligar envios e metas.">
     <?php foreach ($NAV as $k => $v): ?>
-      <?php $ativa = $pagina === $k || ($k === 'qualidade' && $pagina === 'conversas'); ?>
+      <?php $ativa = $pagina === $k || ($k === 'qualidade' && ($pagina === 'conversas' || $pagina === 'calibracao')); ?>
       <a href="<?= h(url(array('p' => $k), $k === 'fila' ? array() : array('semana', 'status', 'res', 'risco', 'quem', 'nota', 'semresp', 'validado', 'motivo', 'falha', 'pg', 'so'))) ?>" class="<?= $ativa ? 'ativa' : '' ?>" <?= $ativa ? 'aria-current="page"' : '' ?>>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><?= $icone[$k] ?></svg>
         <span class="r-longo"><?= $v ?></span><span class="r-curto"><?= $CURTO[$k] ?></span>

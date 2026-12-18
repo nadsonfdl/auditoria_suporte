@@ -151,7 +151,7 @@ $status = array(
 
 <div class="cf-grade">
 <nav class="cf-indice" aria-label="Seções das configurações">
-  <a href="#geral">Geral</a><a href="#caixas">Caixas de entrada</a><a href="#metas">Metas</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
+  <a href="#geral">Geral</a><a href="#caixas">Caixas de entrada</a><a href="#metas">Metas</a><a href="#okr">Indicadores 2027</a><a href="#dias_excluidos">Dias fora dos indicadores</a><a href="#alerta">Alerta de nota baixa</a><a href="#resumo">Resumo semanal</a>
   <a href="#posvendas">Pós-vendas</a><a href="#qualidade">Auditoria por IA</a><a href="#temas">Problemas recorrentes</a>
   <a href="#email">E-mail (SMTP)</a><a href="#whatsapp">WhatsApp</a><a href="#csat_wa">Pesquisa no WhatsApp</a><a href="#envios">Histórico de envios</a><a href="#banco">Atualização do banco</a>
 </nav>
@@ -190,6 +190,53 @@ cfInicio('caixas', 'Caixas de entrada da auditoria', 'Só as caixas marcadas ent
   <?= cfCampo('meta_qa', 'Nota de qualidade mínima (0 a 100)', '', 'number', 'min="0" max="100"') ?>
   <?= cfCampo('meta_notas_baixas_pct', 'Notas baixas, máximo (% das avaliações)', '', 'number', 'min="0" max="100"') ?>
 <?php cfFim(); ?>
+
+<?php cfInicio('okr', 'Indicadores 2027 (OKR)', 'Os 5 indicadores da tela inicial, com as regras de cálculo da diretoria. As metas e os pontos ainda em discussão ficam aqui: '
+    . 'mudar um valor recalcula tudo na hora, inclusive o histórico.'); cfCabFim('okr_ativo'); ?>
+  <p class="sub-cf">Metas</p>
+  <?= cfCampo('meta_okr_csat', '1. CSAT mínimo (%)', 'Satisfeito + Muito Satisfeito, nota do cliente e da AuditorIA. Re-basear depois de 1 a 2 meses na escala nova.', 'text', 'inputmode="decimal"') ?>
+  <?= cfCampo('meta_okr_encantamento', 'Encantamento mínimo (%)', 'Só Muito Satisfeito.', 'text', 'inputmode="decimal"') ?>
+  <?= cfCampo('meta_okr_auditoria', '2. AuditorIA mínima (%)', 'Contatos que o cliente não avaliou, classificados pela IA.', 'text', 'inputmode="decimal"') ?>
+  <?= cfCampo('meta_okr_qualidade', '3. Qualidade mínima (escore 0–100)', 'Média das notas dos contatos: técnica 40%, cordialidade 30%, clareza 30%.', 'text', 'inputmode="decimal"') ?>
+  <?= cfCampo('meta_okr_tempo_h', '4. Tempo médio de resolução máximo (horas)', '', 'text', 'inputmode="decimal"') ?>
+  <?= cfCampo('meta_okr_rpc', '5. RPC mínimo (%)', 'Resolvidos sem o cliente voltar com o mesmo problema.', 'text', 'inputmode="decimal"') ?>
+  <p class="sub-cf">Regras</p>
+  <?= cfCampo('okr_amostra_min', 'Amostra mínima', 'Com menos contatos que isto no período, o número aparece com aviso de "amostra pequena" e não conta para meta nem bônus.', 'number', 'min="1"') ?>
+  <?= cfCampo('okr_janela_cliente_h', 'Prazo do cliente antes da AuditorIA (horas)', 'Depois deste prazo sem resposta, vale a classificação da IA. A nota do cliente sempre tem precedência.', 'number', 'min="0" max="168"') ?>
+  <?= cfCampo('okr_rpc_dias', 'Janela de retorno do RPC (dias)', 'Se o mesmo cliente voltar com o mesmo problema nesse prazo, o 1º contato conta como não resolvido. O período só fecha depois desses dias.', 'number', 'min="1" max="30"') ?>
+  <?= cfSelect('okr_incluir_guta', 'Conversas só com a Guta', array('0' => 'Ficam fora (só atendimento humano)', '1' => 'Entram no CSAT, no tempo e no RPC'), 'A Qualidade mede a conduta do atendente e nunca inclui a Guta.') ?>
+  <?= cfSelect('okr_horas_uteis', 'Tempo de resolução em', array('1' => 'Horas úteis (expediente abaixo)', '0' => 'Horas corridas'), 'Em horas corridas, um contato aberto às 17h50 e resolvido de manhã conta cerca de 15 h.') ?>
+  <?= cfCampo('okr_expediente_ini', 'Expediente: início', '', 'time') ?>
+  <?= cfCampo('okr_expediente_fim', 'Expediente: fim', '', 'time') ?>
+  <?= cfCampo('okr_expediente_dias', 'Dias de expediente', '1 = segunda ... 7 = domingo, separados por vírgula. Ex.: 1,2,3,4,5', 'text', 'pattern="[1-7](\s*,\s*[1-7])*"') ?>
+  <?= cfCampo('okr_escala_inicio', 'Escala nova desde', 'Dia em que a pesquisa passou para Insatisfeito / Satisfeito / Muito Satisfeito. Marca a quebra de série no histórico.', 'date') ?>
+  <p class="sub-cf">Calibração da IA</p>
+  <?= cfSelect('okr_calib_aud_modo', 'AuditorIA: concordância com o cliente', array('positivo' => 'Positivo × negativo (Satisfeito e Muito Satisfeito juntos)', 'exata' => 'Mesma categoria'), 'Contatos com as duas vias: o cliente avaliou e a IA também leu a conversa (sem ver a nota).') ?>
+  <?= cfCampo('okr_calib_aud_min', 'AuditorIA: concordância mínima (%)', 'Abaixo disso, o indicador aparece "sob calibração" e não conta para meta nem bônus.', 'number', 'min="0" max="100"') ?>
+  <?= cfCampo('okr_calib_qa_pct', 'Qualidade: amostra da supervisora (%)', 'Parte dos contatos auditados que a supervisora confere por mês, na tela Calibração.', 'number', 'min="1" max="100"') ?>
+  <?= cfCampo('okr_calib_qa_tolerancia', 'Qualidade: diferença aceita (pontos)', '|nota da IA − nota da supervisora| até este valor conta como concordância.', 'number', 'min="0" max="100"') ?>
+  <?= cfCampo('okr_calib_qa_min', 'Qualidade: concordância mínima (%)', '', 'number', 'min="0" max="100"') ?>
+<?php cfFim(); ?>
+
+<section class="cf-secao painel" id="dias_excluidos">
+  <div class="cf-cab"><div><h2>Dias fora dos indicadores</h2><p>Dias com o canal fora do ar, falha no disparo da pesquisa, queda de sistema ou mudança de nota fiscal. As conversas abertas nesses dias saem dos 5 indicadores, com o motivo registrado.</p></div></div>
+  <div class="cf-corpo" style="display:block">
+    <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
+      <input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="acao" value="dia_excluido_add">
+      <div class="campo-cf"><label for="f_dx_dia">Dia</label><input id="f_dx_dia" class="campo" type="date" name="dia" required></div>
+      <div class="campo-cf" style="flex:1;min-width:240px"><label for="f_dx_motivo">Motivo</label><input id="f_dx_motivo" class="campo" type="text" name="motivo" maxlength="200" required placeholder="Ex.: queda do sistema das 9h às 15h"></div>
+      <button class="btn pri" type="submit">Tirar este dia</button>
+    </form>
+    <?php if ($DIAS_EXCLUIDOS): ?>
+      <table class="log"><thead><tr><th>Dia</th><th>Motivo</th><th>Registrado por</th><th></th></tr></thead><tbody>
+      <?php foreach ($DIAS_EXCLUIDOS as $dx): ?>
+        <tr><td><?= date('d/m/Y', strtotime($dx['dia'])) ?></td><td><?= h($dx['motivo']) ?></td><td><?= h($dx['usuario']) ?>, <?= date('d/m H:i', strtotime($dx['criado_em'])) ?></td>
+          <td><form method="post"><input type="hidden" name="csrf" value="<?= h(csrf()) ?>"><input type="hidden" name="acao" value="dia_excluido_del"><input type="hidden" name="dia" value="<?= h($dx['dia']) ?>"><button class="btn" type="submit">Devolver aos indicadores</button></form></td></tr>
+      <?php endforeach; ?>
+      </tbody></table>
+    <?php else: ?><p style="margin:0;color:var(--tinta-3)">Nenhum dia fora dos indicadores.</p><?php endif; ?>
+  </div>
+</section>
 
 <?php cfInicio('alerta', 'Alerta de nota baixa', 'Avisa na hora (em até 5 minutos) quando um cliente dá nota baixa, com o comentário, a leitura da IA e o link da conversa. Só alerta notas que chegarem depois de ligado.'); cfCabFim('alerta_ativo'); ?>
   <?= cfSelect('alerta_nota_max', 'Alertar notas até', array('1' => 'Nota 1', '2' => 'Nota 2')) ?>
@@ -278,7 +325,7 @@ cfInicio('caixas', 'Caixas de entrada da auditoria', 'Só as caixas marcadas ent
 $cwConta = csatWaConta();
 $cwOutra = $cwConta !== (int)cfg('account_id');
 cfInicio('csat_wa', 'Pesquisa de satisfação no WhatsApp',
-    'No lugar do link, o cliente avalia com um toque: <b>Bom</b>, <b>Regular</b> ou <b>Ruim</b>. Regular e Ruim abrem a lista de motivos e pedem um comentário. '
+    'No lugar do link, o cliente avalia com um toque: <b>Muito Satisfeito</b>, <b>Satisfeito</b> ou <b>Insatisfeito</b> (escala 2027). Insatisfeito abre a lista de motivos e pede um comentário. '
     . 'Deixe o CSAT nativo da caixa <b>desligado</b> no iTalk para o cliente não receber as duas pesquisas. '
     . ($cwOutra ? '<br><b>Modo teste:</b> rodando na conta ' . (int)$cwConta . '. As notas dessa conta não entram nos indicadores.'
                 : 'Na conta da auditoria, as notas entram nos indicadores, na fila de notas baixas e nos alertas.'));
@@ -300,7 +347,7 @@ cfCabFim('csat_wa_ativo'); ?>
   <h4 class="sub-cf">1ª pergunta — atendimento (conta na nota do atendente)</h4>
   <?= cfTexto('csat_wa_texto', 'Pergunta inicial', 'Use {nome} (primeiro nome do cliente) e {agente} (nome do atendente).') ?>
   <?= cfTexto('csat_wa_notas', 'Opções de nota', 'Uma por linha: <code>Texto do botão|nota de 1 a 5</code>. Até 3 opções viram botões (até 20 caracteres cada); de 4 a 10 viram lista (até 24).', 4) ?>
-  <?= cfCampo('csat_wa_motivo_ate', 'Pedir o motivo quando a nota for até', 'Com 😊 5 · 😐 3 · 😞 1, o valor 3 pede motivo para Regular e Ruim.', 'number', 'min="1" max="5"') ?>
+  <?= cfCampo('csat_wa_motivo_ate', 'Pedir o motivo quando a nota for até', 'Na escala 2027 (😊 Muito Satisfeito 5 · 🙂 Satisfeito 4 · 😞 Insatisfeito 1), o valor 3 pede motivo só para Insatisfeito.', 'number', 'min="1" max="5"') ?>
   <?= cfTexto('csat_wa_motivos', 'Motivos', 'Um por linha (até 10, até 24 caracteres). Marque <code>|sistema</code> para não contar na nota do atendente e <code>|outro</code> para pedir que o cliente escreva. Deixe vazio para não perguntar o motivo.', 6) ?>
   <?= cfSelect('csat_wa_comentario', 'Pedir comentário', array('nunca' => 'Nunca (só no motivo "outro")', 'baixas' => 'Só nas notas baixas (depois do motivo)', 'altas' => 'Só nas notas boas', 'todas' => 'Em todas as notas')) ?>
   <h4 class="sub-cf">2ª pergunta — sistema / solução (não conta para o atendente)</h4>

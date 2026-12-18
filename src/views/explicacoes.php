@@ -8,7 +8,7 @@ $EXPLICA = array(
     'l' => 'É o número que mostra se a pesquisa com botões está funcionando melhor que o link. Taxa baixa deixa o CSAT pouco representativo.'),
   'pq_satisf' => array('titulo' => 'Clientes satisfeitos',
     'o' => 'Parte das respostas com nota boa.',
-    'c' => 'Notas 4 e 5 ÷ respostas. Na escala de 3 botões: Bom = 5, Regular = 3, Ruim = 1.',
+    'c' => 'Notas 4 e 5 ÷ respostas. Na escala 2027: Muito Satisfeito = 5, Satisfeito = 4, Insatisfeito = 1 (Satisfeito + Muito Satisfeito = positivo).',
     'l' => 'Leia junto com os motivos: nota baixa com motivo "sistema" não é falha do atendente.',
     'r' => 'Referência de mercado para satisfação: 85% ou mais.'),
   'pq_motivos' => array('titulo' => 'O que o cliente apontou',
@@ -190,4 +190,44 @@ $EXPLICA = array(
     'o' => 'Quanto do que foi enviado ao pós-vendas já foi tratado, e em quanto tempo.',
     'c' => 'Tratados ÷ enviados. Tempo = mediana entre o envio e a marcação de tratado.',
     'l' => 'Fecha o ciclo: mostra que a auditoria gera ação, não só relatório.'),
+  // ---- indicadores do OKR 2027 (regras da diretoria)
+  'okr_csat' => array('titulo' => '1. CSAT (OKR 2027)',
+    'o' => 'Satisfação com o atendimento em todos os contatos encerrados: a nota do cliente quando ele responde a pesquisa e a AuditorIA quando ele não responde.',
+    'c' => 'Satisfeito + Muito Satisfeito ÷ contatos avaliados × 100, com 2 casas. Nota do cliente: 5 = Muito Satisfeito, 4 = Satisfeito, 1 a 3 = Insatisfeito (o link antigo de 1 a 5 entra na mesma régua). '
+         . 'Ficam de fora: contatos internos e de teste, dias excluídos, conversas sem pedido a avaliar, só com a Guta (ajustável) e a conversa anterior quando o cliente voltou com o mesmo problema (conta a que resolveu). '
+         . 'Encantamento = Muito Satisfeito ÷ contatos avaliados.',
+    'l' => 'A cobertura mostra quanto do total já foi avaliado. Com a AuditorIA "sob calibração" ou menos de 30 avaliações, o número aparece, mas não conta para meta nem bônus. "Só a nota do cliente" mostra o CSAT sem a parte da IA.',
+    'r' => 'Regra de Cálculo do CSAT 2027. A escala de 2026 não se compara direto com a nova: a meta de 92% será re-baseada depois de 1 a 2 meses.'),
+  'okr_auditoria' => array('titulo' => '2. AuditorIA',
+    'o' => 'Satisfação estimada pela IA nos contatos em que o cliente não respondeu a pesquisa.',
+    'c' => 'Satisfeito + Muito Satisfeito classificados pela IA ÷ contatos auditados pela IA × 100. A IA só vale depois do prazo do cliente (24 h) e nunca muda a nota que o cliente deu. '
+         . 'Muito Satisfeito: elogio espontâneo ou agradecimento entusiasmado. Satisfeito: problema resolvido, agradecimento simples. Insatisfeito: reclamação, insatisfação ou necessidade de voltar.',
+    'l' => 'Calibração: nos contatos que o cliente avaliou, a IA também lê a conversa sem ver a pesquisa. Se concordar com o cliente em menos de 90%, o indicador fica "sob calibração" e não conta para meta nem bônus. Veja a tela Calibração.',
+    'r' => 'Regra da AuditorIA (CSAT 2027). Em 2026 só 6 a 11% dos chamados eram avaliados pelo cliente.'),
+  'okr_qualidade' => array('titulo' => '3. Qualidade (IA)',
+    'o' => 'Como o atendimento foi prestado, pela conduta do atendente, independente do resultado.',
+    'c' => 'A IA dá de 0 a 100 em técnica, cordialidade e clareza, com âncoras por faixa. Falha grave (informação errada sobre nota fiscal, prontuário ou DICOM, grosseria, abandono, deixar sem solução e sem escalonar) derruba a dimensão para até 39. '
+         . 'Nota do contato = técnica × 0,40 + cordialidade × 0,30 + clareza × 0,30. Indicador = média das notas dos contatos com atendente humano.',
+    'l' => 'A meta de 85 é escore médio, não taxa de aprovação. A supervisora confere todo mês ao menos 10% dos contatos, sem ver a nota da IA: com menos de 90% de concordância (diferença de até 10 pontos), fica "sob calibração".',
+    'r' => 'Regra do Indicador Qualidade (IA) 2027.'),
+  'okr_tempo' => array('titulo' => '4. Tempo médio de resolução',
+    'o' => 'Quanto tempo leva, em média, da abertura do contato até o atendente encerrar.',
+    'c' => 'Média de (encerramento − abertura) dos contatos resolvidos, com 2 casas. O encerramento é a primeira vez que a conversa foi resolvida: o tempo em que ela fica adiada esperando a pesquisa não conta. '
+         . 'Em horas úteis (expediente configurado) ou corridas, conforme Configurações. Dias excluídos ficam de fora; a conversa anterior de um retorno também.',
+    'l' => 'Menor é melhor. A mediana ao lado mostra se poucos casos longos estão puxando a média.',
+    'r' => 'Regra do Indicador Tempo Médio de Resolução 2027 (meta de 3 h; em 2026, 1,5 h no IPCS).'),
+  'okr_rpc' => array('titulo' => '5. RPC: resolução no primeiro contato',
+    'o' => 'Parte dos chamados resolvidos na primeira conversa, sem o cliente precisar voltar.',
+    'c' => 'Primeiros contatos resolvidos ÷ primeiros contatos × 100. Não resolvido: o mesmo cliente voltou com o mesmo problema em até 7 dias (a IA compara com as conversas anteriores dele) ou a conversa terminou sem solução ou sem resposta. '
+         . 'Escalonar dentro da mesma conversa ainda conta como resolvido.',
+    'l' => 'O período só fecha 7 dias depois do fim: até lá o número é provisório e pode cair.',
+    'r' => 'Regra do Indicador RPC 2027.'),
+  'okr_cobertura' => array('titulo' => 'Cobertura da avaliação',
+    'o' => 'Quantos contatos do período já têm uma avaliação: do cliente ou da AuditorIA.',
+    'c' => 'Avaliados ÷ contatos do universo (sem os que não têm pedido a avaliar). Aguardando = o cliente ainda está no prazo ou a IA ainda não leu a conversa.',
+    'l' => 'Pela regra, a cobertura é de 100%: a IA avalia quem o cliente não avaliou. Abaixo disso, a IA ainda está lendo as conversas do período.'),
+  'okr_calibracao' => array('titulo' => 'Calibração da Qualidade',
+    'o' => 'Conferência mensal da nota da IA pela supervisora do suporte.',
+    'c' => 'Uma amostra sorteada (a mesma para todos durante o mês) de pelo menos 10% dos contatos auditados. A supervisora dá a própria nota sem ver a da IA; concorda quando a diferença na nota do contato é de até 10 pontos.',
+    'l' => 'Com 90% ou mais de concordância, a Qualidade vale para meta e bônus. Abaixo disso, ajuste o prompt da IA antes do próximo ciclo.'),
 );

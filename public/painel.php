@@ -13,6 +13,7 @@ require __DIR__ . '/../src/automacoes.php';
 require __DIR__ . '/../src/ia.php';
 require __DIR__ . '/../src/qa.php';
 require __DIR__ . '/../src/csat_whatsapp.php';
+require __DIR__ . '/../src/okr.php';
 date_default_timezone_set('America/Sao_Paulo');
 
 // ---------------------------------------------------------------- erro inesperado: página amigável
@@ -151,7 +152,7 @@ if (empty($_SESSION['usuario'])) {
 $USUARIO = $_SESSION['usuario'];
 $ADMINS  = cfg('painel_admins');
 $ADMIN   = !is_array($ADMINS) || !$ADMINS || in_array($USUARIO, $ADMINS, true);   // sem lista de admins, todos administram
-$PAGINAS = array('visao', 'qualidade', 'conversas', 'pesquisa', 'atendentes', 'fila', 'config');
+$PAGINAS = array('visao', 'qualidade', 'conversas', 'calibracao', 'pesquisa', 'atendentes', 'fila', 'config');
 $pagina  = isset($_GET['p']) && in_array($_GET['p'], $PAGINAS, true) ? $_GET['p'] : 'visao';
 if ($pagina === 'config' && !$ADMIN) {
     $pagina = 'visao';
@@ -174,6 +175,10 @@ $CHAVES_CONFIG = array(
     'guta_ativo' => 'b',
     'metas_ativo' => 'b', 'meta_csat' => 'n', 'meta_satisfeitos_pct' => 'n', 'meta_1a_resposta_min' => 'n', 'meta_sem_reabrir_pct' => 'n', 'meta_notas_baixas_pct' => 'n',
     'meta_resolucao_real_pct' => 'n', 'meta_qa' => 'n',
+    'okr_ativo' => 'b', 'meta_okr_csat' => 'n', 'meta_okr_encantamento' => 'n', 'meta_okr_auditoria' => 'n', 'meta_okr_qualidade' => 'n',
+    'meta_okr_tempo_h' => 'n', 'meta_okr_rpc' => 'n', 'okr_amostra_min' => 'n', 'okr_janela_cliente_h' => 'n', 'okr_rpc_dias' => 'n',
+    'okr_incluir_guta' => 't', 'okr_horas_uteis' => 't', 'okr_expediente_ini' => 't', 'okr_expediente_fim' => 't', 'okr_expediente_dias' => 't',
+    'okr_escala_inicio' => 't', 'okr_calib_aud_modo' => 't', 'okr_calib_aud_min' => 'n', 'okr_calib_qa_pct' => 'n', 'okr_calib_qa_tolerancia' => 'n', 'okr_calib_qa_min' => 'n',
     'alerta_ativo' => 'b', 'alerta_nota_max' => 'n', 'alerta_email' => 'b', 'alerta_whatsapp' => 'b', 'alerta_emails' => 't', 'alerta_whatsapps' => 't',
     'resumo_ativo' => 'b', 'resumo_dia' => 'n', 'resumo_hora' => 'n', 'resumo_emails' => 't', 'resumo_whatsapp' => 'b', 'resumo_whatsapps' => 't',
     'posvendas_emails' => 't', 'posvendas_whatsapp' => 'b', 'posvendas_whatsapps' => 't',
@@ -262,6 +267,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         aviso('Validação removida. Vale de novo o veredito da IA.');
         voltar('#conv-' . $id);
     }
+    // ---- calibração da Qualidade (regras 2027): nota da supervisora, dada sem ver a da IA
+    if ($acao === 'calibrar' && $id) {
+        $n = array();
+        foreach (array('tecnica', 'cordialidade', 'clareza') as $k) {
+            $v = $txt($k);
+            if (!ctype_digit($v) || (int)$v > 100) {
+                aviso('Dê uma nota de 0 a 100 em técnica, cordialidade e clareza.', true);
+                voltar('#cal-' . $id);
+            }
+            $n[$k] = (int)$v;
+        }
+        $nota = (int)round($n['tecnica'] * 0.40 + $n['cordialidade'] * 0.30 + $n['clareza'] * 0.30);
+        db()->prepare("INSERT INTO auditoria.qa_calibracao (conversation_id, usuario, tecnica, cordialidade, clareza, nota, ia_nota, comentario)
+                       SELECT ?, ?, ?, ?, ?, ?, (SELECT q_nota FROM auditoria.qa_conversas WHERE conversation_id = ?), ?
+                       ON CONFLICT (conversation_id) DO UPDATE SET usuario = EXCLUDED.usuario, tecnica = EXCLUDED.tecnica, cordialidade = EXCLUDED.cordialidade,
+                         clareza = EXCLUDED.clareza, nota = EXCLUDED.nota, ia_nota = EXCLUDED.ia_nota, comentario = EXCLUDED.comentario, criado_em = now()")
+            ->execute(array($id, $USUARIO, $n['tecnica'], $n['cordialidade'], $n['clareza'], $nota, $id, $txt('comentario') !== '' ? mb_cortar($txt('comentario'), 500) : null));
+        $ia = q1("SELECT q_nota FROM auditoria.qa_conversas WHERE conversation_id = ?", array($id));
+        aviso('Conferência salva: sua nota ' . $nota . ($ia && $ia['q_nota'] !== null ? ', nota da IA ' . (int)$ia['q_nota'] . '.' : '; a IA ainda não deu nota a esta conversa.'));
+        $volta = isset($_POST['volta']) && preg_match('/^\?[a-zA-Z0-9_=&%.+\-]*$/', (string)$_POST['volta']) ? (string)$_POST['volta'] : '?p=calibracao';
+        header('Location: ' . $SELF . $volta);
+        exit;
+    }
+    if ($acao === 'descalibrar' && $id) {
+        db()->prepare("DELETE FROM auditoria.qa_calibracao WHERE conversation_id = ?")->execute(array($id));
+        aviso('Conferência removida.');
+        $volta = isset($_POST['volta']) && preg_match('/^\?[a-zA-Z0-9_=&%.+\-]*$/', (string)$_POST['volta']) ? (string)$_POST['volta'] : '?p=calibracao';
+        header('Location: ' . $SELF . $volta);
+        exit;
+    }
+    // ---- dias fora dos indicadores (queda de sistema, falha no disparo da pesquisa...)
+    if ($ADMIN && $acao === 'dia_excluido_add') {
+        $dia = $txt('dia');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dia) || !strtotime($dia) || $txt('motivo') === '') {
+            aviso('Informe o dia e o motivo.', true);
+            voltar('#dias_excluidos');
+        }
+        db()->prepare("INSERT INTO auditoria.dias_excluidos (dia, motivo, usuario) VALUES (?::date, ?, ?)
+                       ON CONFLICT (dia) DO UPDATE SET motivo = EXCLUDED.motivo, usuario = EXCLUDED.usuario, criado_em = now()")
+            ->execute(array($dia, mb_cortar($txt('motivo'), 200), $USUARIO));
+        aviso('O dia ' . date('d/m/Y', strtotime($dia)) . ' saiu dos indicadores.');
+        voltar('#dias_excluidos');
+    }
+    if ($ADMIN && $acao === 'dia_excluido_del' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $txt('dia'))) {
+        db()->prepare("DELETE FROM auditoria.dias_excluidos WHERE dia = ?::date")->execute(array($txt('dia')));
+        aviso('O dia ' . date('d/m/Y', strtotime($txt('dia'))) . ' voltou para os indicadores.');
+        voltar('#dias_excluidos');
+    }
     // ---- qualidade: levar uma conversa auditada pela IA para a fila do supervisor
     if ($acao === 'levar_fila' && $id) {
         db()->prepare("
@@ -331,6 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 confSalvar($k, $txt($k));
             }
         }
+        okrNormalizarConfig();
         conf(null);
         aviso('Configurações salvas.');
         voltar(isset($_POST['_secao']) ? '#' . preg_replace('/[^a-z_]/', '', $_POST['_secao']) : '');
@@ -490,6 +544,7 @@ if ($pagina === 'visao') {
         $sg  = serieGuta($F);
     }
     $TEMAS = confLigado('temas_ativo') ? temasAbertos(6) : array();
+    $OKR = okrAtivo() ? okrIndicadores($F) : null;      // indicadores do OKR 2027
     $PQV = null;                                    // resumo da pesquisa no WhatsApp
     if (tabelaExiste('auditoria.vw_painel_pesquisa') && contaPesquisa() === (int)cfg('account_id')) {   // teste em outra conta não entra no Diagnóstico
         $PQV = kpisPesquisa($F, $F['ini'], $F['fim'], $corte);
@@ -549,6 +604,17 @@ if ($pagina === 'qualidade') {
     $taxaReal  = taxa($kq['resolvidas'], $kq['conclusivas']);
     $taxaRealA = taxa($kqa['resolvidas'], $kqa['conclusivas']);
 }
+if ($pagina === 'calibracao' && !okrAtivo()) {
+    aviso('A calibração precisa dos indicadores 2027 ligados e do banco atualizado. ' . ($ADMIN ? 'Veja Configurações > Indicadores 2027 e Atualização do banco.' : 'Peça a um administrador.'), true);
+    header('Location: ' . $SELF . '?p=' . ($ADMIN ? 'config#banco' : 'visao'));
+    exit;
+}
+if ($pagina === 'calibracao') {
+    $OKR = okrIndicadores($F);
+    list($AMOSTRA_PEND, $AMOSTRA_FEITAS) = okrAmostraQualidade($F, $OKR['calib_qa']['precisa']);
+    $MATRIZ = okrMatrizAuditoria($F);
+    $DISCORDA = okrDiscordancias($F, 30);
+}
 if ($pagina === 'conversas' && !tabelaExiste('auditoria.qa_validacao')) {
     aviso('Esta tela precisa da atualização do banco. ' . ($ADMIN ? 'Clique em "Atualizar banco agora" abaixo.' : 'Peça a um administrador para atualizar o banco em Configurações.'), true);
     header('Location: ' . $SELF . '?p=' . ($ADMIN ? 'config#banco' : 'qualidade'));
@@ -576,6 +642,7 @@ if ($pagina === 'config') {
         $CSAT_WA['resumo']  = q1("SELECT * FROM auditoria.vw_csat_whatsapp_resumo WHERE conta_id = ?", array(csatWaConta()));
         $CSAT_WA['ultimas'] = q("SELECT * FROM auditoria.csat_whatsapp WHERE conta_id = ? ORDER BY id DESC LIMIT 15", array(csatWaConta()));
     }
+    $DIAS_EXCLUIDOS = tabelaExiste('auditoria.dias_excluidos') ? q("SELECT * FROM auditoria.dias_excluidos ORDER BY dia DESC LIMIT 200") : array();
     $TEMAS_TODOS = q("SELECT * FROM auditoria.temas ORDER BY status = 'aberto' DESC, qtd DESC LIMIT 30");
     $QA_STATUS = q1("SELECT count(*) FILTER (WHERE resolvido IS NOT NULL) AS ok, count(*) FILTER (WHERE erro IS NOT NULL) AS erros, max(analisado_em) AS ultima FROM auditoria.qa_conversas");
     $AG = array();
